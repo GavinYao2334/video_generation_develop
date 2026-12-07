@@ -18,17 +18,45 @@
   </div>
 </header>
 
-<!-- 首页：拖入视频 + 项目列表 -->
+<!-- 首页：两个入口。字幕剪辑 = 拖入视频 + 项目列表；素材成片 = 开发中 -->
 <main id="home" class="home">
-  <label class="drop" id="drop">
-    <input type="file" id="fileInput" accept="video/*,.mov,.mkv" hidden>
-    <div class="drop-icon">⬆</div>
-    <div class="drop-title">把视频拖到这里，或点击选择</div>
-    <div class="drop-sub">视频只保存在本机，不会上传到网络</div>
-    <div class="upload-bar hidden" id="uploadBar"><div></div></div>
-  </label>
-  <h3 class="section-title">最近的项目</h3>
-  <div class="projects" id="projects"></div>
+  <nav class="entries">
+    <button class="entry on" data-entry="subtitle">
+      <span class="entry-icon">字</span>
+      <span><b>字幕剪辑</b><small>一条已经拍好的视频：识别字幕、校对、剪辑、导出</small></span>
+    </button>
+    <button class="entry" data-entry="studio">
+      <span class="entry-icon">素</span>
+      <span><b>素材成片</b><small>一堆素材 + 风格模板，自动挑镜头拼成短视频（开发中）</small></span>
+    </button>
+  </nav>
+
+  <section id="entrySubtitle">
+    <label class="drop" id="drop">
+      <input type="file" id="fileInput" accept="video/*,.mov,.mkv" hidden>
+      <div class="drop-icon">⬆</div>
+      <div class="drop-title">把视频拖到这里，或点击选择</div>
+      <div class="drop-sub">视频只保存在本机，不会上传到网络</div>
+      <div class="upload-bar hidden" id="uploadBar"><div></div></div>
+    </label>
+    <h3 class="section-title">最近的项目</h3>
+    <div class="projects" id="projects"></div>
+  </section>
+
+  <section id="entryStudio" class="hidden">
+    <div class="soon">
+      <div class="soon-title">素材成片正在开发中</div>
+      <ol class="soon-steps">
+        <li>素材库：导入一批视频和照片，自动切镜头、抽关键帧、筛掉虚焦和抖动的废片</li>
+        <li>镜头理解：千问看图，给每个镜头打标签</li>
+        <li>风格模板：从老板挑的爆款视频里总结节奏和结构</li>
+        <li>编排：按模板挑镜头、定时长、写字幕文案</li>
+        <li>渲染：拼成竖屏成片，交给字幕剪辑做最后的校对和导出</li>
+      </ol>
+    </div>
+    <h3 class="section-title">大模型配置 <span class="dim-note">（在程序文件夹的 config.toml 里修改）</span></h3>
+    <div class="llm-list" id="llmList"></div>
+  </section>
 </main>
 
 <!-- 编辑器 -->

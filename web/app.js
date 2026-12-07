@@ -89,7 +89,41 @@ function showHome() {
   $("#home").classList.remove("hidden");
   $("#projName").textContent = "";
   history.replaceState(null, "", "#");
-  loadProjects();
+  showEntry(localStorage.getItem("homeEntry") || "subtitle");
+}
+
+// 首页两个入口：字幕剪辑 / 素材成片（记住上次选的）
+function showEntry(name) {
+  if (name !== "studio") name = "subtitle";
+  localStorage.setItem("homeEntry", name);
+  document.querySelectorAll(".entry").forEach((b) => b.classList.toggle("on", b.dataset.entry === name));
+  $("#entrySubtitle").classList.toggle("hidden", name !== "subtitle");
+  $("#entryStudio").classList.toggle("hidden", name !== "studio");
+  if (name === "subtitle") loadProjects(); else loadLlm();
+}
+document.querySelectorAll(".entry").forEach((b) => { b.onclick = () => showEntry(b.dataset.entry); });
+
+async function loadLlm() {
+  const box = $("#llmList");
+  const s = await api("/api/llm");
+  box.innerHTML = "";
+  if (s.error) {
+    box.innerHTML = '<div class="empty"></div>';
+    $(".empty", box).textContent = s.error;
+    return;
+  }
+  const names = { vision: "看图", text: "文字" };
+  for (const [role, m] of Object.entries(s.models)) {
+    const el = document.createElement("div");
+    el.className = "llm-row";
+    el.innerHTML = '<span class="role"></span><span class="model"></span><span class="key"></span>';
+    $(".role", el).textContent = names[role] || role;
+    $(".model", el).textContent = `${m.provider} · ${m.model}`;
+    $(".key", el).textContent = "API key " + m.key;
+    $(".key", el).classList.add(m.key === "未配置" ? "no" : "ok");
+    box.appendChild(el);
+  }
+  if (!box.children.length) box.innerHTML = '<div class="empty">config.toml 里还没有配置模型。</div>';
 }
 
 async function loadProjects() {
@@ -181,10 +215,12 @@ function uploadFile(file) {
 }
 
 const drop = $("#drop");
+// 只有首页的“字幕剪辑”入口可见时，拖进来的视频才上传
+const dropActive = () => !$("#home").classList.contains("hidden") && !$("#entrySubtitle").classList.contains("hidden");
 $("#fileInput").onchange = (e) => e.target.files[0] && uploadFile(e.target.files[0]);
 ["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => {
   e.preventDefault();
-  if (!$("#home").classList.contains("hidden")) drop.classList.add("over");
+  if (dropActive()) drop.classList.add("over");
 }));
 ["dragleave", "drop"].forEach((ev) => document.addEventListener(ev, (e) => {
   e.preventDefault();
@@ -192,7 +228,7 @@ $("#fileInput").onchange = (e) => e.target.files[0] && uploadFile(e.target.files
 }));
 document.addEventListener("drop", (e) => {
   const f = e.dataTransfer.files[0];
-  if (f && !$("#home").classList.contains("hidden")) uploadFile(f);
+  if (f && dropActive()) uploadFile(f);
 });
 
 // ---------------------------------------------------------------------------

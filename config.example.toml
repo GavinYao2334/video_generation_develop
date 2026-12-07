@@ -1,0 +1,30 @@
+# 大模型配置（“素材成片”功能用；只用字幕剪辑可以不管这个文件）
+#
+# 第一次启动时会自动复制成 config.toml，请改 config.toml，不要改这个模板。
+# config.toml 不会上传到 git；程序不会在网页或日志里显示 key，只显示“已配置”和末尾 4 位。
+#
+# 所有服务都按 OpenAI 兼容接口调用，换服务商只需要改这里。
+
+# ---------------------------------------------------------------- 服务商
+[providers.bailian]                 # 阿里云百炼（通义千问）
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+api_key = ""                        # 在百炼控制台创建 API Key 后填进来
+api_key_env = "DASHSCOPE_API_KEY"   # 不想把 key 写进文件，也可以设这个环境变量（api_key 留空）
+
+# [providers.deepseek]
+# base_url = "https://api.deepseek.com"
+# api_key = ""
+# api_key_env = "DEEPSEEK_API_KEY"
+
+# [providers.ollama]                # 本机 Ollama，不需要 key，随便填一个
+# base_url = "http://localhost:11434/v1"
+# api_key = "ollama"
+
+# ---------------------------------------------------------------- 各用途用哪个模型
+[models.vision]                     # 看图：镜头理解、参考视频画面分析
+provider = "bailian"
+model = "qwen3-vl-plus"
+
+[models.text]                       # 文字：风格模板、编排剪辑清单、写文案
+provider = "bailian"
+model = "qwen-plus"

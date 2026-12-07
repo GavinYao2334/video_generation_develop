@@ -10,9 +10,11 @@ workspace/
 hotwords.txt
 corrections.txt
 styles.json
+config.toml
 
 # 本地文档与编辑器配置
 TUTORIAL.md
+DEV_PLAN.md
 .claude/
 .vscode/
 .idea/

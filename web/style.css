@@ -81,6 +81,35 @@ body {
 }
 .proj-del:hover { color: var(--danger); background: var(--panel-2); }
 .empty { color: var(--dim); padding: 12px 0; }
+/* 首页的两个入口 */
+.entries { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+.entry {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  font: inherit; cursor: pointer;
+}
+.entry:hover { border-color: #49505b; }
+.entry.on { border-color: var(--accent); background: #1d2430; }
+.entry b { display: block; font-size: 15px; }
+.entry small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
+.entry-icon {
+  flex: none; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center;
+  background: var(--panel-2); color: var(--dim); font-weight: 700;
+}
+.entry.on .entry-icon { background: var(--accent); color: #fff; }
+.soon { padding: 18px 20px; border-radius: 14px; border: 2px dashed var(--line); background: var(--panel); }
+.soon-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+.soon-steps { margin: 0; padding-left: 20px; color: var(--dim); line-height: 1.9; }
+.dim-note { font-weight: 400; font-size: 12px; }
+.llm-list { display: grid; gap: 8px; }
+.llm-row {
+  display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: var(--radius);
+  background: var(--panel); border: 1px solid var(--line); font-size: 13px;
+}
+.llm-row .role { width: 4em; color: var(--dim); }
+.llm-row .model { flex: 1; }
+.llm-row .key.ok { color: var(--ok); }
+.llm-row .key.no { color: #f5c451; }
 
 /* 编辑器 */
 .editor { flex: 1; display: flex; min-height: 0; }

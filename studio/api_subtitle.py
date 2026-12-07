@@ -1,0 +1,263 @@
+"""字幕剪辑的网页接口(/api/meta、/api/projects/...、/api/hotwords、/api/styles)。"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import uuid
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, Response
+
+import subtitle as core
+
+from .asr import MODEL_STATE, cues_from_words, task_transcribe
+from .config import ROOT
+from .cutting import is_cut, keep_segments, remap_cues, task_export
+from .jobs import JOBS, new_job, run_job
+from .media import needs_proxy, probe, qsv_available
+from .projects import (STYLES_FILE, WORK, cues_objs, default_style, load_project, load_styles, media_path,
+                       out_name, pdir, save_project, task_proxy)
+
+router = APIRouter()
+
+# Windows 自带的中文字体：(显示名, ASS/CSS 用的字体名, 字体文件)
+FONTS = [
+    ("微软雅黑", "Microsoft YaHei", "msyh.ttc"),
+    ("黑体", "SimHei", "simhei.ttf"),
+    ("等线", "DengXian", "Deng.ttf"),
+    ("楷体", "KaiTi", "simkai.ttf"),
+    ("仿宋", "FangSong", "simfang.ttf"),
+    ("宋体", "SimSun", "simsun.ttc"),
+]
+
+
+@router.get("/api/meta")
+def api_meta():
+    fdir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    fonts = [{"label": lb, "name": nm} for lb, nm, f in FONTS if (fdir / f).exists()]
+    return {"fonts": fonts, "styles": load_styles(), "model": MODEL_STATE["status"],
+            "qsv": qsv_available()}
+
+
+@router.get("/api/projects")
+def api_projects():
+    out = []
+    for d in sorted(WORK.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
+        f = d / "project.json"
+        if f.exists():
+            p = json.loads(f.read_text(encoding="utf-8"))
+            out.append({"id": p["id"], "name": p["name"], "created": p["created"],
+                        "cues": len(p.get("cues", [])), "duration": p["meta"]["duration"]})
+    return out
+
+
+@router.post("/api/upload")
+async def api_upload(request: Request, name: str):
+    pid = uuid.uuid4().hex[:10]
+    d = WORK / pid
+    d.mkdir(parents=True)
+    ext = Path(name).suffix.lower() or ".mp4"
+    src = d / f"source{ext}"
+    try:
+        with open(src, "wb") as f:
+            async for chunk in request.stream():
+                f.write(chunk)
+        meta = probe(src)
+    except Exception as e:  # noqa: BLE001
+        shutil.rmtree(d, ignore_errors=True)
+        raise HTTPException(400, f"无法读取这个视频：{e}")
+    p = {"id": pid, "name": name, "source": src.name, "created": time.time(), "meta": meta,
+         "cues": [], "style": default_style(), "max_chars": 14, "proxy_ready": False}
+    save_project(p)
+    resp = {"project": p, "job": None}
+    if needs_proxy(meta):
+        job = new_job("proxy", pid)
+        run_job(job, task_proxy, pid)
+        resp["job"] = job
+    return resp
+
+
+@router.get("/api/projects/{pid}")
+def api_project(pid: str):
+    p = load_project(pid)
+    # 附带逐字时间戳(只要开始/结束)，前端用它找说话停顿
+    wf = pdir(pid) / "words.json"
+    if wf.exists():
+        words = json.loads(wf.read_text(encoding="utf-8"))
+        p["words"] = [[round(u["start"], 3), round(u["end"], 3)] for s in words["sentences"] for u in s]
+    else:
+        p["words"] = []
+    return p
+
+
+def clean_ranges(rs, dur: float) -> list[list[float]]:
+    out = []
+    for r in rs or []:
+        a, b = max(0.0, float(r[0])), min(dur, float(r[1]))
+        if b > a:
+            out.append([round(a, 3), round(b, 3)])
+    return sorted(out)
+
+
+@router.put("/api/projects/{pid}")
+async def api_save(pid: str, request: Request):
+    body = await request.json()
+    p = load_project(pid)
+    if "cues" in body:
+        p["cues"] = [{"start": round(float(c["start"]), 3), "end": round(float(c["end"]), 3),
+                      "text": str(c["text"])} for c in body["cues"]]
+    if "edit" in body:
+        e, dur = body["edit"], float(p["meta"]["duration"])
+        p["edit"] = {"cuts": clean_ranges(e.get("cuts"), dur),
+                     "pause": dict(e.get("pause") or {}),
+                     "removed": clean_ranges(e.get("removed"), dur)}
+    if "style" in body:
+        p["style"] = body["style"]
+    if "name" in body:
+        p["name"] = str(body["name"])
+    save_project(p)
+    return {"ok": True}
+
+
+@router.delete("/api/projects/{pid}")
+def api_delete(pid: str):
+    shutil.rmtree(pdir(pid))
+    return {"ok": True}
+
+
+@router.get("/api/projects/{pid}/media")
+def api_media(pid: str):
+    p = load_project(pid)
+    return FileResponse(media_path(p))
+
+
+@router.post("/api/projects/{pid}/transcribe")
+async def api_transcribe(pid: str, request: Request):
+    body = await request.json() if await request.body() else {}
+    load_project(pid)
+    job = new_job("transcribe", pid)
+    run_job(job, task_transcribe, pid, float(body.get("max_chars", 14)))
+    return job
+
+
+@router.post("/api/projects/{pid}/resplit")
+async def api_resplit(pid: str, request: Request):
+    body = await request.json()
+    if not (pdir(pid) / "words.json").exists():
+        raise HTTPException(400, "还没有识别结果")
+    p = load_project(pid)
+    p["max_chars"] = float(body.get("max_chars", 14))
+    p["cues"] = cues_from_words(pid, p["max_chars"])
+    save_project(p)
+    return p
+
+
+@router.post("/api/projects/{pid}/export")
+async def api_export(pid: str, request: Request):
+    body = await request.json()
+    load_project(pid)
+    if any(j["project"] == pid and j["kind"] == "export" and j["status"] == "running" for j in JOBS.values()):
+        raise HTTPException(409, "这个视频正在导出")
+    mode = body.get("mode", "fast")
+    quality = int(body.get("quality", 20 if mode == "fast" else 18))
+    job = new_job("export", pid)
+    run_job(job, task_export, pid, mode, quality, bool(body.get("burn", True)))
+    return job
+
+
+@router.get("/api/projects/{pid}/srt")
+def api_srt(pid: str, timeline: str = "cut"):
+    """timeline=cut：对齐剪辑后的视频(默认)；timeline=source：对齐原视频。"""
+    p = load_project(pid)
+    cues, keep = cues_objs(p), keep_segments(p)
+    name = out_name(p, ".srt")
+    if timeline == "cut" and is_cut(p, keep):
+        cues = remap_cues(cues, keep)
+        name = out_name(p, "_粗剪.srt")
+    with tempfile.NamedTemporaryFile(suffix=".srt", delete=False) as f:
+        tmp = Path(f.name)
+    core.write_srt(cues, tmp)
+    data = tmp.read_bytes()
+    tmp.unlink()
+    return Response(data, media_type="application/x-subrip",
+                    headers={"Content-Disposition": _disposition(name)})
+
+
+@router.get("/api/projects/{pid}/output")
+def api_output(pid: str):
+    p = load_project(pid)
+    if not p.get("last_export"):
+        raise HTTPException(404, "还没有导出")
+    f = pdir(pid) / "output" / p["last_export"]["file"]
+    return FileResponse(f, headers={"Content-Disposition": _disposition(f.name)})
+
+
+def _disposition(name: str) -> str:
+    return f"attachment; filename=\"export{Path(name).suffix}\"; filename*=UTF-8''{quote(name)}"
+
+
+@router.post("/api/projects/{pid}/reveal")
+def api_reveal(pid: str):
+    p = load_project(pid)
+    d = pdir(pid) / "output"
+    f = d / p["last_export"]["file"] if p.get("last_export") else None
+    if f and f.exists():
+        subprocess.Popen(["explorer", "/select,", str(f)])
+    else:
+        d.mkdir(exist_ok=True)
+        os.startfile(d)  # noqa: S606
+    return {"ok": True}
+
+
+@router.post("/api/projects/{pid}/frame")
+async def api_frame(pid: str, request: Request):
+    """用和导出完全相同的 FFmpeg/libass 渲染当前帧，作为“精确预览”。"""
+    body = await request.json()
+    p = load_project(pid)
+    t = float(body["t"])
+    style = body.get("style") or p["style"]
+    cues = [core.Cue(0, 30, str(c["text"])) for c in body.get("cues", p["cues"])
+            if float(c["start"]) <= t < float(c["end"]) and str(c["text"]).strip()]
+    d = pdir(pid)
+    with tempfile.TemporaryDirectory() as td:
+        ass = Path(td) / "f.ass"
+        core.write_ass(cues, ass, (p["meta"]["w"], p["meta"]["h"]), style)
+        r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str((d / p["source"]).resolve()),
+                            "-frames:v", "1", "-vf", "setpts=PTS-STARTPTS,ass=f.ass", "-q:v", "3",
+                            "-f", "image2pipe", "-c:v", "mjpeg", "-"], cwd=td, capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        raise HTTPException(500, r.stderr.decode("utf-8", "replace")[-500:])
+    return Response(r.stdout, media_type="image/jpeg")
+
+
+@router.get("/api/hotwords")
+def api_hotwords_get():
+    f = ROOT / "hotwords.txt"
+    c = ROOT / "corrections.txt"
+    return {"hotwords": f.read_text(encoding="utf-8") if f.exists() else "",
+            "corrections": c.read_text(encoding="utf-8") if c.exists() else ""}
+
+
+@router.put("/api/hotwords")
+async def api_hotwords_put(request: Request):
+    body = await request.json()
+    if "hotwords" in body:
+        (ROOT / "hotwords.txt").write_text(body["hotwords"], encoding="utf-8")
+    if "corrections" in body:
+        (ROOT / "corrections.txt").write_text(body["corrections"], encoding="utf-8")
+    return {"ok": True}
+
+
+@router.put("/api/styles/{name}")
+async def api_style_save(name: str, request: Request):
+    style = await request.json()
+    styles = load_styles()
+    styles[name] = style
+    STYLES_FILE.write_text(json.dumps(styles, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"ok": True}
