@@ -1,0 +1,37 @@
+{
+  "默认": {
+    "说明": "白字黑描边，最通用。字号/描边/边距都是相对画面的比例，横竖屏自动适配",
+    "font": "Microsoft YaHei",
+    "font_size": 0.058,
+    "bold": true,
+    "color": "#FFFFFF",
+    "outline_color": "#000000",
+    "outline": 0.08,
+    "shadow": 0.03,
+    "margin_bottom": 0.16
+  },
+  "黄字": {
+    "说明": "黄字黑描边，口播/vlog 常见",
+    "font": "Microsoft YaHei",
+    "font_size": 0.062,
+    "bold": true,
+    "color": "#FFE14D",
+    "outline_color": "#000000",
+    "outline": 0.09,
+    "shadow": 0.03,
+    "margin_bottom": 0.16
+  },
+  "底框": {
+    "说明": "白字半透明黑底框，画面花的时候更清楚",
+    "font": "Microsoft YaHei",
+    "font_size": 0.05,
+    "bold": true,
+    "color": "#FFFFFF",
+    "outline_color": "#000000",
+    "outline": 0.25,
+    "box": true,
+    "box_color": "#000000",
+    "box_alpha": 96,
+    "margin_bottom": 0.16
+  }
+}

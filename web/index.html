@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>字幕工作台</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand" id="goHome" title="回到项目列表">
+    <span class="logo">字</span><span>字幕工作台</span>
+  </div>
+  <div class="proj-name" id="projName"></div>
+  <div class="top-actions">
+    <span class="pill" id="modelPill">模型：检查中</span>
+    <button class="btn ghost" id="btnHotwords">热词 / 纠错表</button>
+  </div>
+</header>
+
+<!-- 首页：拖入视频 + 项目列表 -->
+<main id="home" class="home">
+  <label class="drop" id="drop">
+    <input type="file" id="fileInput" accept="video/*,.mov,.mkv" hidden>
+    <div class="drop-icon">⬆</div>
+    <div class="drop-title">把视频拖到这里，或点击选择</div>
+    <div class="drop-sub">视频只保存在本机，不会上传到网络</div>
+    <div class="upload-bar hidden" id="uploadBar"><div></div></div>
+  </label>
+  <h3 class="section-title">最近的项目</h3>
+  <div class="projects" id="projects"></div>
+</main>
+
+<!-- 编辑器 -->
+<main id="editor" class="editor hidden">
+  <section class="stage-col">
+    <div class="stage" id="stage">
+      <video id="video" preload="auto" playsinline></video>
+      <div class="overlay" id="overlay"></div>
+      <div class="stage-msg hidden" id="stageMsg"></div>
+    </div>
+    <div class="transport">
+      <button class="btn icon" id="btnPlay" title="播放/暂停 (空格)">▶</button>
+      <span class="time" id="timeNow">00:00.00</span>
+      <div class="seek-wrap">
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+        <!-- 进度条下方的细条：红色 = 剪掉的部分，蓝色 = 手动选的区间；在这里按住拖动可以选一段 -->
+        <div class="cut-strip" id="cutStrip" title="按住拖动选一段要剪的区间；点红条选中已剪的片段">
+          <div class="cut-marks" id="cutMarks"></div>
+          <div class="range-mark hidden" id="rangeMark"></div>
+        </div>
+      </div>
+      <span class="time dim" id="timeDur">00:00.00</span>
+      <button class="btn ghost" id="btnExact" title="用导出时同样的引擎渲染当前画面">精确预览</button>
+    </div>
+  </section>
+
+  <aside class="side">
+    <nav class="tabs">
+      <button class="tab active" data-tab="subs">字幕</button>
+      <button class="tab" data-tab="clip">剪辑</button>
+      <button class="tab" data-tab="style">样式</button>
+      <button class="tab" data-tab="export">导出</button>
+    </nav>
+
+    <!-- 字幕 -->
+    <div class="panel" data-panel="subs">
+      <div class="toolbar">
+        <button class="btn primary" id="btnTranscribe">生成字幕</button>
+        <label class="inline">每行
+          <input type="number" id="maxChars" min="6" max="30" step="1" value="14">字</label>
+        <button class="btn ghost" id="btnResplit" title="用识别结果按新的字数重新断句（会覆盖手动修改）">重新断句</button>
+      </div>
+      <div class="job hidden" id="subJob"><div class="job-bar"><div></div></div><span></span></div>
+      <div class="cue-head">
+        <span id="cueCount">还没有字幕</span>
+        <span class="hint">点一行跳转 · Ctrl+Z 撤销</span>
+      </div>
+      <div class="cues" id="cues"></div>
+    </div>
+
+    <!-- 剪辑：只记录剪掉哪些时间段，原视频和字幕都不动，随时可恢复 -->
+    <div class="panel hidden" data-panel="clip">
+      <!-- 上半部分：剪辑操作（内容多时自己滚动，最多占一半高度），下半部分留给文稿 -->
+      <div class="clip-ctrl">
+      <div class="clip-sum">
+        <span id="clipSum">还没有剪辑</span>
+        <button class="btn ghost small" id="btnRestoreAll" title="恢复所有剪掉的句子和停顿">全部恢复</button>
+      </div>
+      <label class="inline" title="取消勾选可以回看剪掉了什么"><input type="checkbox" id="skipCuts" checked> 播放时跳过剪掉的部分</label>
+
+      <h4>按文字剪 <button class="tip" data-note="noteText">i</button></h4>
+      <p class="note hidden" id="noteText">点选句子（Shift 连选、Ctrl 多选），按 <code>Delete</code> 剪掉，再按一次恢复。只想剪半句，先到“字幕”页用 ✂ 拆开。</p>
+      <div class="toolbar">
+        <button class="btn small" id="btnCut">剪掉选中</button>
+        <button class="btn ghost small" id="btnUncut">恢复选中</button>
+        <span class="hint" id="selInfo"></span>
+      </div>
+
+      <h4>按时间剪 <button class="tip" data-note="noteRange">i</button></h4>
+      <p class="note hidden" id="noteRange">播放到要剪的开头按 <code>I</code>，到结尾按 <code>O</code>，再按 <code>Delete</code> 剪掉；也可以在进度条下方的细条上按住拖动选一段。选中已剪的片段再按 <code>Delete</code> 就恢复。</p>
+      <div class="toolbar">
+        <button class="btn ghost small" id="btnIn" title="把当前位置设为开头 (I)">设开头 I</button>
+        <button class="btn ghost small" id="btnOut" title="把当前位置设为结尾 (O)">设结尾 O</button>
+        <button class="btn small" id="btnRangeCut">剪掉这段</button>
+        <button class="btn ghost small" id="btnRangePlay" title="从选区前 2 秒开始播放，听一下衔接">试听</button>
+      </div>
+      <div class="hint range-info" id="rangeInfo">还没有选区</div>
+
+      <h4>去停顿 <button class="tip" data-note="notePause">i</button></h4>
+      <p class="note hidden" id="notePause">剪掉说话之间的空白，靠识别出的每个字的时间来找，不改字幕。文稿里的 ✂ / ⏸ 标记可以点击，单独切换某一处停顿。</p>
+      <div class="pause-opts">
+        超过 <input type="number" id="pMin" min="0.2" max="5" step="0.1"> 秒的停顿剪掉，
+        留白 <input type="number" id="pKeep" min="0" max="2" step="0.05"> 秒；
+        长于 <input type="number" id="pMax" min="0" max="120" step="0.5"> 秒的空白当作空镜保留（0 = 都剪）
+      </div>
+      <div class="toolbar">
+        <button class="btn primary small" id="btnPause">去除停顿</button>
+        <span class="hint" id="pauseInfo"></span>
+      </div>
+
+      <details class="seg-box" id="segBox">
+        <summary id="segSum">剪掉的片段</summary>
+        <div class="seg-list" id="segList"></div>
+      </details>
+      </div>
+
+      <div class="transcript" id="transcript"></div>
+    </div>
+
+    <!-- 样式 -->
+    <div class="panel hidden" data-panel="style">
+      <div class="row">
+        <label>预设</label>
+        <select id="stPreset"></select>
+        <button class="btn ghost small" id="btnSavePreset">存为预设</button>
+      </div>
+      <div class="row"><label>字体</label><select id="stFont"></select></div>
+      <div class="row"><label>字号</label><input type="range" id="stSize" min="20" max="160"><output></output></div>
+      <div class="row"><label>加粗</label><input type="checkbox" id="stBold"></div>
+      <div class="row"><label>文字颜色</label><input type="color" id="stColor"></div>
+      <div class="sep"></div>
+      <div class="row"><label>底框</label><input type="checkbox" id="stBox"><span class="hint">开启后描边变成底框</span></div>
+      <div class="row box-off"><label>描边颜色</label><input type="color" id="stOutlineColor"></div>
+      <div class="row box-on"><label>底框颜色</label><input type="color" id="stBoxColor"></div>
+      <div class="row box-on"><label>底框不透明度</label><input type="range" id="stBoxOpacity" min="0" max="100"><output></output></div>
+      <div class="row"><label id="lblOutline">描边粗细</label><input type="range" id="stOutline" min="0" max="40"><output></output></div>
+      <div class="row box-off"><label>阴影</label><input type="range" id="stShadow" min="0" max="15"><output></output></div>
+      <div class="sep"></div>
+      <div class="row"><label>距底部</label><input type="range" id="stMargin" min="0" max="70"><output></output></div>
+      <p class="note">字号按画面短边 1080 像素计算，横屏竖屏自动适配。<br>画面上的字幕就是导出效果；想百分百确认，点播放器下方的“精确预览”。</p>
+    </div>
+
+    <!-- 导出 -->
+    <div class="panel hidden" data-panel="export">
+      <p class="note cut-note hidden" id="expCutNote"></p>
+      <h4>字幕文件</h4>
+      <p class="note" id="srtNote">导入剪映 / PR / 达芬奇用。</p>
+      <a class="btn" id="btnSrt" href="#">下载 SRT 字幕</a>
+      <a class="hint link hidden" id="btnSrtSource" href="#">下载原视频时间轴的 SRT</a>
+
+      <h4>导出视频</h4>
+      <label class="inline"><input type="checkbox" id="expBurn" checked> 把字幕烧录进画面</label>
+      <p class="note">想在剪映里继续精剪：取消勾选，导出粗剪视频，再把上面的 SRT 一起导入剪映。</p>
+      <div class="radio">
+        <label><input type="radio" name="mode" value="fast" checked> 快速（英特尔核显加速）</label>
+        <label><input type="radio" name="mode" value="quality"> 高画质（CPU，较慢）</label>
+      </div>
+      <button class="btn primary wide" id="btnExport">开始导出 MP4</button>
+      <div class="job hidden" id="expJob"><div class="job-bar"><div></div></div><span></span></div>
+      <div class="exp-done hidden" id="expDone">
+        <a class="btn" id="btnDownload" href="#">下载视频</a>
+        <button class="btn ghost" id="btnReveal">打开所在文件夹</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<!-- 精确预览 -->
+<div class="modal hidden" id="exactModal">
+  <div class="modal-box wide">
+    <div class="modal-head"><span>精确预览（与导出完全一致）</span><button class="btn icon" data-close>✕</button></div>
+    <div class="exact-wrap"><img id="exactImg" alt=""><div class="spinner" id="exactSpin"></div></div>
+  </div>
+</div>
+
+<!-- 热词 -->
+<div class="modal hidden" id="hotModal">
+  <div class="modal-box">
+    <div class="modal-head"><span>热词 / 纠错表</span><button class="btn icon" data-close>✕</button></div>
+    <p class="note">热词：每行一个常说的专有名词（地名、店名、人名），识别时优先靠近这些词。</p>
+    <textarea id="hotText" rows="7"></textarea>
+    <p class="note">纠错表：每行 <code>错误写法 =&gt; 正确写法</code>，识别后自动替换。</p>
+    <textarea id="corrText" rows="5"></textarea>
+    <div class="modal-foot"><span class="hint">对之后的“生成字幕 / 重新断句”生效</span><button class="btn primary" id="btnHotSave">保存</button></div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
