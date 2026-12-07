@@ -1,15 +1,15 @@
-"""字幕项目的存储：workspace/projects/<id>/ 下放原视频、预览副本、project.json、words.json、output/。"""
+"""Subtitle project storage: workspace/projects/<id>/ holds the source video, preview copy, project.json, words.json, output/."""
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
 
-from fastapi import HTTPException
-
 import subtitle as core
 
 from .config import ROOT, WORKSPACE
+from .i18n import AppError
+from .jobs import say
 from .media import ffmpeg_progress, qsv_available, video_encoder_args
 
 WORK = WORKSPACE / "projects"
@@ -19,10 +19,10 @@ STYLES_FILE = ROOT / "styles.json"
 
 def pdir(pid: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{10}", pid):
-        raise HTTPException(404, "项目不存在")
+        raise AppError("project.notFound", status=404)
     d = WORK / pid
     if not d.exists():
-        raise HTTPException(404, "项目不存在")
+        raise AppError("project.notFound", status=404)
     return d
 
 
@@ -67,12 +67,12 @@ def out_name(p: dict, ext: str) -> str:
 def task_proxy(job: dict, pid: str) -> None:
     p = load_project(pid)
     d = WORK / pid
-    job["message"] = "生成预览副本(视频格式浏览器播不了)…"
+    say(job, "proxy.making")
     long_side = 1280
     fmt = "nv12" if qsv_available() else "yuv420p"
     vf = f"scale='if(gt(iw,ih),min({long_side},iw),-2)':'if(gt(iw,ih),-2,min({long_side},ih))',format={fmt}"
     tmp = d / "proxy.tmp.mp4"
-    # -g 30：每秒一个关键帧，剪辑预览跳过剪掉的片段时 seek 更快
+    # -g 30: one keyframe per second, so seeking past cut ranges during preview is faster
     ffmpeg_progress(["ffmpeg", "-y", "-i", str(d / p["source"]), "-vf", vf,
                      *video_encoder_args("fast", 26), "-g", "30", "-c:a", "aac", "-b:a", "128k",
                      "-movflags", "+faststart", str(tmp)], p["meta"]["duration"], job, 0, 1)

@@ -21,7 +21,7 @@ body {
 }
 .hidden { display: none !important; }
 
-/* 顶栏 */
+/* Top bar */
 .topbar {
   height: 52px; flex: none; display: flex; align-items: center; gap: 16px;
   padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--panel);
@@ -37,7 +37,7 @@ body {
 .pill.ready { color: var(--ok); }
 .pill.loading { color: #f5c451; }
 
-/* 按钮 */
+/* Buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line);
@@ -53,7 +53,7 @@ body {
 .btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
 .btn.wide { width: 100%; }
 
-/* 首页 */
+/* Home */
 .home { flex: 1; overflow: auto; padding: 32px max(24px, calc(50% - 460px)); }
 .drop {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -81,7 +81,7 @@ body {
 }
 .proj-del:hover { color: var(--danger); background: var(--panel-2); }
 .empty { color: var(--dim); padding: 12px 0; }
-/* 首页的两个入口 */
+/* The two home-page entries */
 .entries { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
 .entry {
   display: flex; align-items: center; gap: 12px; padding: 14px 16px; text-align: left;
@@ -111,7 +111,7 @@ body {
 .llm-row .key.ok { color: var(--ok); }
 .llm-row .key.no { color: #f5c451; }
 
-/* 编辑器 */
+/* Editor */
 .editor { flex: 1; display: flex; min-height: 0; }
 .stage-col { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 14px; gap: 10px; }
 .stage { position: relative; flex: 1; min-height: 0; background: #000; border-radius: var(--radius); overflow: hidden; }
@@ -126,7 +126,7 @@ body {
 .transport { flex: none; display: flex; align-items: center; gap: 10px; }
 .seek-wrap { flex: 1; position: relative; display: flex; align-items: center; }
 .seek-wrap input[type=range] { width: 100%; }
-/* 进度条下方的红条 = 剪掉的时间段 */
+/* Red marks under the seek bar = cut time ranges */
 .cut-strip { position: absolute; left: 8px; right: 8px; bottom: -9px; height: 10px; cursor: crosshair; }
 .cut-marks { position: absolute; inset: 2px 0 0; height: 5px; pointer-events: none; }
 .cut-marks div { position: absolute; top: 0; bottom: 0; background: var(--danger); opacity: .75; min-width: 1px; }
@@ -194,9 +194,9 @@ textarea { width: 100%; resize: vertical; }
 .cue.cut textarea { text-decoration: line-through; color: var(--dim); }
 .cue.cut .cue-idx::after { content: "剪"; display: block; color: var(--danger); font-size: 11px; }
 
-/* 剪辑页 */
+/* Cut tab */
 .panel[data-panel=clip] { overflow: hidden; gap: 0; }
-/* 剪辑页：操作区最多占一半，放不下就自己滚动；文稿至少占一半 */
+/* Cut tab: the controls take at most half the height and scroll if needed; the transcript gets at least half */
 .clip-ctrl {
   flex: 0 1 auto; max-height: 50%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
   padding: 0 8px 10px 0; margin-right: -8px;
@@ -252,7 +252,7 @@ h4 { margin: 8px 0 0; font-size: 14px; }
 .exp-done { display: flex; gap: 8px; }
 code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 
-/* 弹窗 */
+/* Dialogs */
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 10; }
 .modal-box {
   width: min(560px, 92vw); max-height: 90vh; overflow: auto; background: var(--panel); border: 1px solid var(--line);

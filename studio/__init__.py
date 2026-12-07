@@ -1,1 +1,1 @@
-"""字幕工作台 / 素材成片 的后端模块。app.py 只负责把这些模块组装成网页服务。"""
+"""Backend modules for Subtitle Studio / footage-to-video. app.py just assembles them into the web service."""

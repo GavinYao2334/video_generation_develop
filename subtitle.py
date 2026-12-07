@@ -1,11 +1,11 @@
 """
-字幕生成工具：语音识别 → 短视频断句 → SRT/ASS → (可选) FFmpeg 烧录
+Subtitle tool: speech recognition -> short-video line breaking -> SRT/ASS -> (optional) FFmpeg burn-in
 
-用法:
-  python subtitle.py gen  视频或文件夹 [...]      识别并生成 .srt/.ass/.json
-  python subtitle.py burn 视频 [...]              用同名 .srt(可手动改过) 烧录成 *_字幕.mp4
-  python subtitle.py run  视频或文件夹 [...]      gen + burn 一步完成
-  python subtitle.py resplit 视频 [...]           改了断句参数后重新断句(不重新识别)
+Usage:
+  python subtitle.py gen  video-or-folder [...]   recognize and write .srt/.ass/.json
+  python subtitle.py burn video [...]             burn the matching .srt (may be hand-edited) into *_字幕.mp4
+  python subtitle.py run  video-or-folder [...]   gen + burn in one go
+  python subtitle.py resplit video [...]          re-break lines after changing options (no re-recognition)
 """
 from __future__ import annotations
 
@@ -24,21 +24,21 @@ ROOT = Path(__file__).resolve().parent
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".flv", ".mp3", ".wav", ".m4a"}
 BURN_SUFFIX = "_字幕"
 
-# 句内标点(可作为断行点)与句末标点
+# In-sentence punctuation (possible line-break points) and sentence-final punctuation
 PUNCT = set("，。！？、；：,.!?;:…—~～\"'“”‘’（）()《》【】")
-KEEP_PUNCT = set("？！?!")  # 字幕里保留的标点，其余在显示时去掉(短视频风格)
+KEEP_PUNCT = set("？！?!")  # punctuation kept in subtitles; the rest is dropped on display (short-video style)
 
 
 # ----------------------------------------------------------------------------
-# 数据结构
+# Data structures
 # ----------------------------------------------------------------------------
 @dataclass
 class Unit:
-    """一个最小显示单元：一个汉字或一个英文单词，附带时间(秒)。"""
+    """Smallest display unit: one Chinese character or one English word, with times (seconds)."""
     text: str
     start: float
     end: float
-    punct_after: str = ""  # 紧跟其后的标点
+    punct_after: str = ""  # punctuation right after it
 
 
 @dataclass
@@ -49,7 +49,7 @@ class Cue:
 
 
 # ----------------------------------------------------------------------------
-# 工具函数
+# Helpers
 # ----------------------------------------------------------------------------
 def log(msg: str) -> None:
     print(msg, flush=True)
@@ -62,7 +62,7 @@ def run_cmd(cmd: list[str], cwd: Path | None = None) -> None:
 
 
 def probe_size(video: Path) -> tuple[int, int]:
-    """返回视频显示宽高(考虑手机竖拍的旋转信息)；音频文件返回竖屏默认值。"""
+    """Displayed width/height of the video (honoring the rotation of phone footage); audio files get a portrait default."""
     r = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0",
          "-show_entries", "stream=width,height:stream_side_data=rotation:stream_tags=rotate",
@@ -90,13 +90,13 @@ def extract_audio(video: Path, wav: Path) -> None:
 
 
 def display_len(s: str) -> float:
-    """显示宽度：汉字算 1，英文/数字算 0.5。"""
+    """Display width: a Chinese character counts 1, English letters/digits 0.5."""
     return sum(1 if ord(c) > 0x2E80 else 0.5 for c in s)
 
 
 def ensure_user_files() -> None:
-    """hotwords.txt / corrections.txt / styles.json 是每个人自己的配置，不进 git。
-    第一次运行时从仓库里的 *.example.* 模板复制一份。"""
+    """hotwords.txt / corrections.txt / styles.json are each user's own settings and stay out of git.
+    On first run they are copied from the *.example.* templates in the repo."""
     for name in ("hotwords.txt", "corrections.txt", "styles.json"):
         f = ROOT / name
         if not f.exists():
@@ -116,7 +116,7 @@ def load_hotwords(path: Path | None) -> str:
 
 
 def load_corrections(path: Path | None) -> list[tuple[str, str]]:
-    """纠错表：每行 `错词 => 正确词`，识别后统一替换。"""
+    """Corrections: one `wrong => right` per line, applied after recognition."""
     if not path or not path.exists():
         return []
     pairs = []
@@ -130,7 +130,7 @@ def load_corrections(path: Path | None) -> list[tuple[str, str]]:
 
 
 # ----------------------------------------------------------------------------
-# 语音识别
+# Speech recognition
 # ----------------------------------------------------------------------------
 _MODEL = None
 
@@ -143,7 +143,7 @@ MODELS = {
 
 
 def local_model_dir(repo: str) -> str | None:
-    """已下载过就直接用本地路径，避免每次启动都联网检查。"""
+    """Use the local path once the model is downloaded, so startup doesn't check online every time."""
     import os
     cache = Path(os.environ.get("MODELSCOPE_CACHE") or Path.home() / ".cache" / "modelscope")
     d = cache / "models" / repo.replace("/", "--") / "snapshots" / "master"
@@ -166,7 +166,7 @@ TOKEN_RE = re.compile(r"[A-Za-z0-9']+|[⺀-鿿豈-﫿]|.", re.S)
 
 
 def sentence_to_units(sent: dict) -> list[Unit]:
-    """把 FunASR 的一句(带标点文本 + 逐字时间戳)对齐成 Unit 列表。"""
+    """Align one FunASR sentence (punctuated text + per-character timestamps) into a list of Units."""
     text = sent.get("text", "")
     stamps = sent.get("timestamp") or []
     s0, s1 = sent["start"] / 1000, sent["end"] / 1000
@@ -185,7 +185,7 @@ def sentence_to_units(sent: dict) -> list[Unit]:
         for u, (a, b) in zip(units, stamps):
             u.start, u.end = a / 1000, b / 1000
     else:
-        # 数量对不上时按字数均分时间(兜底)
+        # Counts don't match: spread the time evenly by character count (fallback)
         total = sum(max(display_len(u.text), 0.5) for u in units) or 1
         t = s0
         for u in units:
@@ -211,15 +211,15 @@ def recognize(wav: Path, hotwords: str) -> list[list[Unit]]:
 
 
 # ----------------------------------------------------------------------------
-# 断句
+# Line breaking
 # ----------------------------------------------------------------------------
 def word_boundaries(units: list[Unit]) -> set[int]:
-    """用 jieba 分词，返回"可以在第 i 个 unit 之后断开"的下标集合。"""
+    """Segment with jieba; return the set of indices i such that a line may break after unit i."""
     import logging
     import jieba
     jieba.setLogLevel(logging.ERROR)
     joined = "".join(u.text if len(u.text) == 1 else f"\x00{u.text}\x00" for u in units)
-    # 建立字符位置 → unit 下标的映射
+    # Map character positions -> unit indices
     char2unit = []
     for i, u in enumerate(units):
         n = len(u.text) + (0 if len(u.text) == 1 else 2)
@@ -229,7 +229,7 @@ def word_boundaries(units: list[Unit]) -> set[int]:
         pos += len(w)
         if 0 < pos <= len(char2unit):
             i = char2unit[pos - 1]
-            # 只有当词的结尾正好是该 unit 的结尾时才算边界
+            # Only a boundary if the word ends exactly where this unit ends
             if pos == len(char2unit) or char2unit[pos] != i:
                 ok.add(i)
     return ok
@@ -240,9 +240,9 @@ def _len(units: list[Unit]) -> float:
 
 
 def split_sentence(units: list[Unit], max_chars: float, min_chars: float) -> list[list[Unit]]:
-    """先按标点切成小句，超长的小句再在"最佳断点"处递归切开。"""
+    """Split at punctuation into clauses first, then recursively split long clauses at the "best break"."""
     bounds = word_boundaries(units)
-    # 1) 按标点切：小句够长才断，太短的(如“好，”)和后面合并
+    # 1) Split at punctuation: break only when the clause is long enough; very short ones (like "好，") merge with the next
     chunks, cur = [], []
     for i, u in enumerate(units):
         cur.append(u)
@@ -250,7 +250,7 @@ def split_sentence(units: list[Unit], max_chars: float, min_chars: float) -> lis
             chunks.append(cur); cur = []
     if cur:
         chunks.append(cur)
-    # 2) 超长小句递归切分
+    # 2) Recursively split clauses that are too long
     lines: list[list[Unit]] = []
     for ch in chunks:
         lines += _split_long(ch, units.index(ch[0]), bounds, max_chars)
@@ -264,13 +264,13 @@ def _split_long(seg: list[Unit], offset: int, bounds: set[int], max_chars: float
     best, best_score, acc = None, None, 0.0
     for j in range(len(seg) - 1):
         acc += display_len(seg[j].text)
-        if acc < 2 or total - acc < 2:          # 不留单字行
+        if acc < 2 or total - acc < 2:          # never leave a one-character line
             continue
         on_word = (offset + j) in bounds
-        gap = max(0.0, seg[j + 1].start - seg[j].end)   # 说话停顿(秒)
-        score = abs(acc - total / 2) / total            # 越均衡越好 (0~0.5)
-        score -= min(gap, 1.0) * 1.2                    # 有停顿大加分
-        score += 0 if on_word else 1.0                  # 拆开词语重罚
+        gap = max(0.0, seg[j + 1].start - seg[j].end)   # speaking pause (seconds)
+        score = abs(acc - total / 2) / total            # more balanced is better (0~0.5)
+        score -= min(gap, 1.0) * 1.2                    # big bonus for a pause
+        score += 0 if on_word else 1.0                  # heavy penalty for splitting a word
         if seg[j].punct_after:
             score -= 0.5
         if best_score is None or score < best_score:
@@ -285,9 +285,9 @@ def join_units(units: list[Unit], keep_punct: bool) -> str:
     out = ""
     for k, u in enumerate(units):
         if out and u.text[0].isascii() and u.text[0].isalnum():
-            out += " "  # 英文单词前空格
+            out += " "  # space before an English word
         elif out and out[-1].isascii() and out[-1].isalnum():
-            out += " "  # 英文单词后接中文也空一格，更易读
+            out += " "  # also a space between an English word and following Chinese, easier to read
         out += u.text
         p = u.punct_after
         if p and k < len(units) - 1:
@@ -303,12 +303,12 @@ def build_cues(sentences: list[list[Unit]], args) -> list[Cue]:
     for units in sentences:
         for line in split_sentence(units, args.max_chars, args.min_chars):
             cues.append(Cue(line[0].start, line[-1].end, join_units(line, args.keep_punct)))
-    # 时间修整：最短显示时长、与下一条衔接
+    # Timing cleanup: minimum display time, joining up with the next cue
     for i, c in enumerate(cues):
         nxt = cues[i + 1].start if i + 1 < len(cues) else c.end + 10
         if c.end - c.start < args.min_dur:
             c.end = min(c.start + args.min_dur, nxt)
-        # 与下一条间隙很小时直接接上，避免字幕闪烁
+        # If the gap to the next cue is tiny, close it to avoid flicker
         if 0 < nxt - c.end < 0.3:
             c.end = nxt
     return cues
@@ -321,7 +321,7 @@ def apply_corrections(cues: list[Cue], pairs: list[tuple[str, str]]) -> None:
 
 
 # ----------------------------------------------------------------------------
-# 输出：SRT / ASS
+# Output: SRT / ASS
 # ----------------------------------------------------------------------------
 def fmt_srt_time(t: float) -> str:
     ms = int(round(t * 1000))
@@ -333,7 +333,7 @@ def write_srt(cues: list[Cue], path: Path) -> None:
     lines = []
     for i, c in enumerate(cues, 1):
         lines += [str(i), f"{fmt_srt_time(c.start)} --> {fmt_srt_time(c.end)}", c.text, ""]
-    path.write_text("\n".join(lines), encoding="utf-8-sig")  # 带 BOM，剪映/PR 打开不乱码
+    path.write_text("\n".join(lines), encoding="utf-8-sig")  # with BOM so CapCut/Premiere don't garble it
 
 
 def read_srt(path: Path) -> list[Cue]:
@@ -369,13 +369,13 @@ def ass_color(hex_rgb: str, alpha: int = 0) -> str:
 def write_ass(cues: list[Cue], path: Path, size: tuple[int, int], style: dict) -> None:
     w, h = size
     short = min(w, h)
-    fs = round(short * style["font_size"])          # 字号按画面短边比例
+    fs = round(short * style["font_size"])          # font size as a fraction of the short side
     outline = round(fs * style["outline"])
     shadow = round(fs * style.get("shadow", 0))
-    margin_v = round(h * style["margin_bottom"])    # 距底部比例(竖屏要避开平台按钮区)
+    margin_v = round(h * style["margin_bottom"])    # distance from the bottom as a fraction (portrait: avoid the platform's buttons)
     bold = -1 if style.get("bold", True) else 0
-    border_style = 3 if style.get("box") else 1     # 3 = 底框
-    # 注意：libass 的底框(BorderStyle=3)用的是 OutlineColour，描边宽度就是框的内边距
+    border_style = 3 if style.get("box") else 1     # 3 = background box
+    # Note: libass's box (BorderStyle=3) uses OutlineColour, and the outline width is the box padding
     outline_col = ass_color(style.get("box_color", "#000000"), style.get("box_alpha", 128)) if style.get("box") \
         else ass_color(style["outline_color"])
     back = ass_color(style.get("shadow_color", "#000000"), 100)
@@ -407,10 +407,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 # ----------------------------------------------------------------------------
-# 烧录
+# Burn-in
 # ----------------------------------------------------------------------------
 def burn(video: Path, ass: Path, out: Path, crf: int) -> None:
-    # 在字幕所在目录运行 ffmpeg，用相对文件名，避开 Windows 盘符冒号的转义问题
+    # Run ffmpeg in the subtitle's folder with a relative file name, avoiding escaping of the Windows drive colon
     run_cmd(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video.resolve()),
              "-vf", f"ass={ass.name}", "-c:v", "libx264", "-crf", str(crf), "-preset", "medium",
              "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", str(out.resolve())],
@@ -418,7 +418,7 @@ def burn(video: Path, ass: Path, out: Path, crf: int) -> None:
 
 
 # ----------------------------------------------------------------------------
-# 命令
+# Commands
 # ----------------------------------------------------------------------------
 def collect(paths: list[str]) -> list[Path]:
     out = []
@@ -453,7 +453,7 @@ def cmd_gen(video: Path, args) -> None:
     apply_corrections(cues, load_corrections(Path(args.corrections)))
     write_srt(cues, o["srt"])
     write_ass(cues, o["ass"], probe_size(video), load_style(args.style))
-    # 逐字时间戳留给后续流水线(镜头库、AI 校对)使用
+    # Keep the per-character timestamps for later pipelines (shot library, AI proofreading)
     o["json"].write_text(json.dumps(
         {"source": video.name, "sentences": [[asdict(u) for u in s] for s in sentences]},
         ensure_ascii=False, indent=1), encoding="utf-8")
@@ -461,7 +461,7 @@ def cmd_gen(video: Path, args) -> None:
 
 
 def cmd_resplit(video: Path, args) -> None:
-    """用已保存的逐字时间戳重新断句(改了 --max-chars 等参数时用，不需要重新识别)。"""
+    """Re-break lines from the saved per-character timestamps (after changing --max-chars etc.; no re-recognition)."""
     o = outputs_for(video, args)
     if not o["json"].exists():
         raise SystemExit(f"找不到 {o['json'].name}，请先运行 gen")
@@ -478,7 +478,7 @@ def cmd_burn(video: Path, args) -> None:
     o = outputs_for(video, args)
     if not o["srt"].exists():
         raise SystemExit(f"找不到 {o['srt']}，请先运行 gen")
-    cues = read_srt(o["srt"])  # 以 SRT 为准，你手动改过的内容会生效
+    cues = read_srt(o["srt"])  # the SRT wins, so your manual edits take effect
     write_ass(cues, o["ass"], probe_size(video), load_style(args.style))
     t0 = time.time()
     burn(video, o["ass"], o["mp4"], args.crf)
@@ -514,7 +514,7 @@ def main() -> None:
                 cmd_resplit(v, args)
             if args.cmd in ("burn", "run"):
                 cmd_burn(v, args)
-        except Exception as e:  # 单个失败不影响整批
+        except Exception as e:  # one failure doesn't stop the batch
             log(f"  失败: {e}")
 
 

@@ -1,4 +1,168 @@
-# 字幕工作台
+# Subtitle Studio · 字幕工作台
+
+[English](#english) · [中文](#chinese)
+
+<a id="english"></a>
+
+## English
+
+A local tool that adds subtitles to talking-head and vlog short videos. Drop a video into the browser, generate subtitles with one click, proofread, style and rough-cut, then export an SRT file or an MP4 with burned-in subtitles.
+
+- **Offline and free**: speech recognition uses the Chinese Paraformer model from [FunASR](https://github.com/modelscope/FunASR). It runs on your CPU, needs no dedicated GPU, and your videos never leave your computer.
+- **Line breaks made for short videos**: adjustable characters per line, punctuation removed by default, words never split in half.
+- **WYSIWYG styling**: font, size, color, outline, background box and position, previewed live.
+- **Rough cut**: cut out flubbed sentences by text, cut any time range, or remove pauses in one click. Every cut can be undone or restored, and the original video is never modified.
+- **Export**: SRT subtitles (import into CapCut / Premiere / DaVinci Resolve), or an MP4 with subtitles burned in.
+
+> Windows 10 / 11 only. Recognition targets Mandarin Chinese; occasional English words are fine.
+>
+> The interface is available in English and Chinese. It follows your browser language at first; switch it any time under **⚙ Settings** in the top-right corner.
+>
+> The second home-page entry, **Footage to video** (automatically edit a batch of clips into a short video following a style template), is still in development. For now it only shows the plan and the model configuration status.
+
+### Installation
+
+You only need to do this once.
+
+#### 1. Install Python
+
+Download and install Python 3.11 or newer from [python.org](https://www.python.org/downloads/windows/).
+
+#### 2. Install FFmpeg (7.0 or newer)
+
+Open PowerShell and run:
+
+```powershell
+winget install Gyan.FFmpeg
+```
+
+Then open a **new** PowerShell window and run `ffmpeg -version`. If it prints a version number, FFmpeg is installed.
+
+#### 3. Get this repository
+
+With git:
+
+```powershell
+git clone <this repository's URL>
+```
+
+Or click **Code → Download ZIP** on the repository page and unzip it anywhere.
+
+#### 4. Install dependencies
+
+In the repository folder, Shift + right-click an empty area, choose "Open PowerShell window here", and run these one after another:
+
+```powershell
+py -m venv .venv
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+This downloads PyTorch (CPU build) and other dependencies, about 1 GB, and takes a few minutes.
+
+### Starting
+
+Double-click **`启动字幕工作台.bat`**. Your browser opens <http://127.0.0.1:8765>. Close the black console window to quit.
+
+On first start the recognition model is downloaded automatically (about 2 GB, stored in `%USERPROFILE%\.cache\modelscope`). Once the top-right corner shows “Model: ready”, you can generate subtitles. After that, loading the model takes about 20 seconds per start.
+
+### Usage
+
+1. **Import**: on the home page choose **Subtitle editing**, then drag a video onto the page or click to pick a file.
+2. **Generate subtitles**: on the **Subtitles** tab click **Generate subtitles**. It's fast: a one-minute video usually takes a few seconds.
+3. **Proofread**: fix typos directly in the list on the right. Click a line to jump to it. The tools at the end of each line set start / end time, split, merge, insert and delete.
+4. **Cut** (optional, for rough cuts), on the **Cut** tab:
+   - **By text**: click the sentences you don't want in the transcript (Shift for a range, Ctrl for several) and press `Delete`. Press it again to restore.
+   - **By time**: press `I` where the cut should start and `O` where it should end, then `Delete`. You can also drag on the thin strip under the seek bar. Click **Preview** to hear whether the result flows.
+   - **Remove pauses**: cut the silence between phrases in one click, with settings for how long a pause must be and how much breathing room to keep. Gaps longer than 3 seconds are treated as B-roll and kept by default.
+   - Red marks under the seek bar show what's cut; playback skips them. Each piece in the cut list can be restored on its own, and **Restore all** goes back to the original.
+5. **Style**: on the **Style** tab, adjust font, size, color, outline, background box and position, with a live preview. **Exact preview** shows the frame exactly as the export will render it. Save a style as a preset to reuse it.
+6. **Export**, on the **Export** tab:
+   - **Download SRT**: just the subtitle file. If you made cuts, its timing matches the cut video.
+   - **Export video**: check “Burn subtitles into the video” for a finished video; uncheck it to export only the rough cut.
+   - **Fast** mode uses Intel integrated-graphics hardware encoding and falls back to the CPU if there's none. **High quality** always encodes on the CPU: slower, but better quality.
+
+All changes are saved automatically; `Ctrl+Z` undoes.
+
+**Finishing in CapCut?** Export with “Burn subtitles into the video” unchecked to get `name_cut.mp4` (`name_粗剪.mp4` when the interface is in Chinese), download the SRT, and import both into CapCut.
+
+#### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| Space | Play / pause |
+| ← / → | Back / forward 1 s (hold Shift for 0.1 s) |
+| I / O | Set the start / end of the cut range |
+| Delete | Cut / restore the selected sentences or range (on the cut tab) |
+| Esc | Clear selection |
+| Ctrl+Z | Undo |
+
+### Improving recognition accuracy
+
+Click **Hotwords / corrections** in the top-right corner:
+
+- **Hotwords**: one proper noun per line (places, shop names, people, brands). Recognition will favor these words. Works best with a few dozen at most.
+- **Corrections**: fixed mistakes that hotwords can't fix, written as `wrong => right`, replaced automatically after recognition.
+
+Recording quality matters most: a lavalier mic beats a phone held close, and a phone held close beats one far away.
+
+### Batch processing from the command line (optional)
+
+To process many videos without the web page:
+
+```powershell
+.\.venv\Scripts\python.exe subtitle.py gen footage_folder\
+```
+
+| Command | What it does |
+|---|---|
+| `gen video-or-folder` | Recognize and write `.srt` / `.ass` / `.words.json` next to each video |
+| `burn video` | Burn the matching `.srt` (you can edit it first) into `name_字幕.mp4` |
+| `run video-or-folder` | Recognize and burn in one go |
+| `resplit video` | Re-break lines with a different line length, without recognizing again |
+
+Common options: `--max-chars 12` (characters per line, default 14), `--style 黄字` (style name, see `styles.json`), `--crf 20` (burn quality, lower is sharper, default 18), `--force` (recognize again even if an `.srt` exists). Full list: `subtitle.py -h`.
+
+### Where your data lives
+
+- Imported video copies, subtitles and exports are in `workspace\projects\`. Deleting a project on the home page deletes its folder; your original video is untouched.
+- Personal settings are in `hotwords.txt`, `corrections.txt`, `styles.json` and `config.toml`. They are created from the matching `*.example.*` templates on first run and are listed in `.gitignore`, so they are never committed.
+- `config.toml` holds the address, API key and model names for large language models (Alibaba Cloud Bailian, etc.). Only “Footage to video” uses it; you don't need it for subtitles. Instead of writing the key into the file, you can set the `DASHSCOPE_API_KEY` environment variable. The web page only shows whether a key is set, never the key itself.
+- The app only listens on `127.0.0.1`, so other devices on your network can't reach it.
+
+### FAQ
+
+**Double-clicking the .bat says the environment isn't installed**
+Step 4 of the installation isn't done yet.
+
+**Import or export fails with “file not found” (WinError 2)**
+FFmpeg is probably missing, or the window was opened before FFmpeg was installed. Run `ffmpeg -version` in a new PowerShell window to check.
+
+**The console says port 8765 is in use**
+The app is already running: just open <http://127.0.0.1:8765>. Or close the earlier console window and start again.
+
+**Some phone videos (HEVC / 10-bit) take a moment after import**
+Browsers can't play that format, so the app makes a preview copy. Export still uses the original video, so quality isn't affected.
+
+### Files
+
+```
+app.py                 Web backend entry point (FastAPI); only wires things together
+studio/                Backend modules: project storage, recognition, cutting/export, FFmpeg helpers, background jobs, config, web API
+subtitle.py            Recognition, line breaking, SRT/ASS generation, burning (also usable on its own from the command line)
+web/                   Web front end
+启动字幕工作台.bat      Double-click to start
+requirements.txt       Python dependencies
+*.example.*            Templates for hotwords, corrections, style presets and model config
+```
+
+---
+
+<a id="chinese"></a>
+
+## 中文
 
 给口播、vlog 短视频自动加字幕的本地工具：在浏览器里拖入视频，一键识别生成字幕，校对、调样式、粗剪，再导出 SRT 或烧录好字幕的 MP4。
 
@@ -10,17 +174,19 @@
 
 > 目前只支持 **Windows 10 / 11**。识别以普通话为主，夹杂少量英文也能识别。
 >
+> 界面支持中文和英文。第一次打开时跟随浏览器语言，之后可以在右上角 **⚙ 设置** 里随时切换。
+>
 > 首页的另一个入口 **素材成片**（把一批素材按风格模板自动剪成短视频）还在开发中，目前只显示计划和模型配置状态。
 
-## 安装
+### 安装
 
 只需要做一次。
 
-### 1. 安装 Python
+#### 1. 安装 Python
 
 到 [python.org](https://www.python.org/downloads/windows/) 下载 Python 3.11 或更新的版本并安装。
 
-### 2. 安装 FFmpeg（7.0 或更新的版本）
+#### 2. 安装 FFmpeg（7.0 或更新的版本）
 
 打开 PowerShell，运行：
 
@@ -30,7 +196,7 @@ winget install Gyan.FFmpeg
 
 装完后**重新打开**一个 PowerShell 窗口，运行 `ffmpeg -version`，能看到版本号就说明装好了。
 
-### 3. 下载本仓库
+#### 3. 下载本仓库
 
 用 git：
 
@@ -40,7 +206,7 @@ git clone <本仓库地址>
 
 或者在仓库页面点 **Code → Download ZIP**，解压到任意文件夹。
 
-### 4. 安装依赖
+#### 4. 安装依赖
 
 在仓库文件夹的空白处按住 Shift 点右键，选“在此处打开 PowerShell 窗口”，依次运行：
 
@@ -54,13 +220,13 @@ py -m venv .venv
 
 这一步会下载 PyTorch（CPU 版）等依赖，大约 1 GB，需要几分钟。
 
-## 启动
+### 启动
 
 双击 **`启动字幕工作台.bat`**，浏览器会自动打开 <http://127.0.0.1:8765>。关闭那个黑色窗口就退出程序。
 
 第一次启动时会自动下载识别模型（约 2 GB，保存在 `%USERPROFILE%\.cache\modelscope`），等右上角显示“模型：就绪”就可以生成字幕了。之后每次启动，加载模型大约需要 20 秒。
 
-## 使用
+### 使用
 
 1. **导入**：在首页选 **字幕剪辑**，把视频拖进页面，或者点击选择文件。
 2. **生成字幕**：在“字幕”页点 **生成字幕**。识别很快，1 分钟的视频通常几秒钟就好。
@@ -78,9 +244,9 @@ py -m venv .venv
 
 所有修改都会自动保存，`Ctrl+Z` 可以撤销。
 
-**想在剪映里精剪？** 导出时取消勾选“把字幕烧录进画面”，得到 `视频名_粗剪.mp4`；再下载 SRT，把两个文件一起导入剪映。
+**想在剪映里精剪？** 导出时取消勾选“把字幕烧录进画面”，得到 `视频名_粗剪.mp4`（英文界面下是 `视频名_cut.mp4`）；再下载 SRT，把两个文件一起导入剪映。
 
-### 快捷键
+#### 快捷键
 
 | 按键 | 作用 |
 |---|---|
@@ -91,7 +257,7 @@ py -m venv .venv
 | Esc | 取消选择 |
 | Ctrl+Z | 撤销 |
 
-## 提高识别准确率
+### 提高识别准确率
 
 点页面右上角的 **热词 / 纠错表**：
 
@@ -100,7 +266,7 @@ py -m venv .venv
 
 录音质量对识别效果影响最大：领夹麦好于手机近距离收音，手机近距离又好于远距离。
 
-## 命令行批量处理（可选）
+### 命令行批量处理（可选）
 
 一次处理很多视频时，可以不打开网页，直接用命令行：
 
@@ -117,14 +283,14 @@ py -m venv .venv
 
 常用参数：`--max-chars 12`（每行字数，默认 14）、`--style 黄字`（样式名，见 `styles.json`）、`--crf 20`（烧录画质，越小越清晰，默认 18）、`--force`（已有 `.srt` 也重新识别）。完整列表见 `subtitle.py -h`。
 
-## 数据保存在哪
+### 数据保存在哪
 
 - 导入的视频副本、字幕、导出文件都在 `workspace\projects\`。在首页删除项目会删掉对应的文件夹，你的原视频不受影响。
 - 个人配置在 `hotwords.txt`、`corrections.txt`、`styles.json`、`config.toml`。第一次运行时从同名的 `*.example.*` 模板自动生成，已经写进 `.gitignore`，不会被提交到仓库。
 - `config.toml` 是大模型（阿里云百炼等）的地址、API key 和模型名，只有“素材成片”会用到，只用字幕功能不需要填。key 也可以不写进文件，改用环境变量 `DASHSCOPE_API_KEY`。网页上只显示 key 是否已配置，不会显示 key 本身。
 - 程序只监听本机地址 `127.0.0.1`，同一网络里的其他设备访问不到。
 
-## 常见问题
+### 常见问题
 
 **双击 bat 后提示“还没有安装运行环境”**
 还没完成上面“安装”的第 4 步。
@@ -138,7 +304,7 @@ py -m venv .venv
 **有些手机拍的视频（HEVC / 10bit）导入后要等一会儿**
 浏览器播放不了这种格式，程序会自动转一份预览用的副本。导出时仍然使用原视频，画质不受影响。
 
-## 文件说明
+### 文件说明
 
 ```
 app.py                 网页后端入口（FastAPI），只负责组装

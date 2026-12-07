@@ -1,0 +1,81 @@
+"""Backend messages in Chinese and English.
+
+The page sends its language in the X-Lang header (or ?lang= on plain links). Errors are raised as
+AppError(key, ...) and translated where they reach the user: the HTTP error handler, or the job wrapper
+for background jobs (each job remembers the language of the request that started it).
+"""
+from __future__ import annotations
+
+from fastapi import Request
+
+LANGS = ("zh", "en")
+DEFAULT = "zh"
+
+MESSAGES = {
+    # HTTP errors
+    "project.notFound": {"zh": "项目不存在", "en": "Project not found"},
+    "upload.unreadable": {"zh": "无法读取这个视频：{detail}", "en": "Can't read this video: {detail}"},
+    "media.noVideo": {"zh": "文件里没有视频画面", "en": "The file has no video stream"},
+    "resplit.noWords": {"zh": "还没有识别结果", "en": "There's no recognition result yet"},
+    "export.busy": {"zh": "这个视频正在导出", "en": "This video is already being exported"},
+    "export.none": {"zh": "还没有导出", "en": "Nothing has been exported yet"},
+    # Background jobs
+    "job.preparing": {"zh": "准备中…", "en": "Preparing…"},
+    "job.failed": {"zh": "出错了", "en": "Something went wrong"},
+    "proxy.making": {"zh": "生成预览副本(视频格式浏览器播不了)…",
+                     "en": "Making a preview copy (the browser can't play this format)…"},
+    "asr.loadingModel": {"zh": "加载识别模型(首次约 20 秒)…", "en": "Loading the speech model (about 20 s the first time)…"},
+    "asr.extracting": {"zh": "提取音频…", "en": "Extracting audio…"},
+    "asr.recognizing": {"zh": "识别语音…", "en": "Recognizing speech…"},
+    "asr.splitting": {"zh": "断句…", "en": "Breaking lines…"},
+    "asr.done": {"zh": "完成，共 {n} 条字幕", "en": "Done: {n} subtitles"},
+    "asr.done.one": {"en": "Done: 1 subtitle"},
+    "export.allCut": {"zh": "整段视频都被剪掉了", "en": "The whole video has been cut"},
+    "export.nothing": {"zh": "没有剪辑也不烧录字幕，原视频就是结果，不需要导出",
+                       "en": "No cuts and no burned-in subtitles: the original video is already the result, nothing to export"},
+    "export.noCues": {"zh": "没有字幕可烧录", "en": "There are no subtitles to burn in"},
+    "export.cutting": {"zh": "剪辑{burn}中({engine})，{n} 个片段…", "en": "Cutting{burn} ({engine}), {n} segments…"},
+    "export.cutting.one": {"en": "Cutting{burn} ({engine}), 1 segment…"},
+    "export.cuttingBurn": {"zh": "并烧录字幕", "en": " and burning in subtitles"},
+    "export.burning": {"zh": "烧录中({engine})…", "en": "Burning in subtitles ({engine})…"},
+    "export.engineHw": {"zh": "硬件加速", "en": "hardware accelerated"},
+    "export.engineCpu": {"zh": "CPU 高画质", "en": "CPU, high quality"},
+    "export.done": {"zh": "导出完成，用时 {s} 秒", "en": "Export finished in {s} s"},
+    "ffmpeg.failed": {"zh": "FFmpeg 出错：{detail}", "en": "FFmpeg error: {detail}"},
+    # Output file name suffixes
+    "file.cut": {"zh": "_粗剪", "en": "_cut"},
+    "file.burn": {"zh": "_字幕", "en": "_subtitled"},
+    # config.toml
+    "config.bad": {"zh": "config.toml 格式有误：{detail}", "en": "config.toml is malformed: {detail}"},
+    "config.noModel": {"zh": "config.toml 里没有配置 [models.{role}]", "en": "config.toml has no [models.{role}] section"},
+    "config.noProvider": {"zh": "config.toml 里没有配置 [providers.{provider}]",
+                          "en": "config.toml has no [providers.{provider}] section"},
+    "config.noKey": {"zh": "还没有填 {provider} 的 API key（config.toml）",
+                     "en": "No API key set for {provider} yet (config.toml)"},
+}
+
+
+def t(key: str, lang: str = DEFAULT, **kw) -> str:
+    """Message in the given language. Plurals: when n == 1 and "<key>.one" has this language, that is used."""
+    one = MESSAGES.get(key + ".one", {}).get(lang) if kw.get("n") == 1 else None
+    m = MESSAGES[key]
+    return (one or m.get(lang) or m[DEFAULT]).format(**kw)
+
+
+def req_lang(request: Request) -> str:
+    """Language of a request: ?lang= first (download links), then the X-Lang header, else Chinese."""
+    lang = request.query_params.get("lang") or request.headers.get("x-lang") or DEFAULT
+    return lang if lang in LANGS else DEFAULT
+
+
+class AppError(Exception):
+    """An error meant for the user. Carries a message key, not text, so it can be shown in either language."""
+
+    def __init__(self, key: str, status: int = 400, **kw):
+        super().__init__(t(key, DEFAULT, **kw))
+        self.key, self.status, self.kw = key, status, kw
+
+    def text(self, lang: str = DEFAULT) -> str:
+        # Translate AppError arguments too (e.g. upload.unreadable wrapping media.noVideo)
+        kw = {k: (v.text(lang) if isinstance(v, AppError) else v) for k, v in self.kw.items()}
+        return t(self.key, lang, **kw)

@@ -1,4 +1,4 @@
-"""语音识别 → 字幕：模型加载、识别任务、按字数重新断句。真正的识别和断句逻辑在 subtitle.py。"""
+"""Speech recognition -> subtitles: model loading, the recognition job, re-breaking lines. The actual recognition and line-breaking logic lives in subtitle.py."""
 from __future__ import annotations
 
 import json
@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import subtitle as core
 
 from .config import ROOT
+from .jobs import say
 from .projects import WORK, load_project, save_project
 
 MODEL_LOCK = threading.Lock()
@@ -46,22 +47,25 @@ def task_transcribe(job: dict, pid: str, max_chars: float) -> None:
     p = load_project(pid)
     d = WORK / pid
     if MODEL_STATE["status"] != "ready":
-        job["message"] = "加载识别模型(首次约 20 秒)…"
+        say(job, "asr.loadingModel")
     job["progress"] = 0.05
     ensure_model()
-    job["message"], job["progress"] = "提取音频…", 0.4
+    say(job, "asr.extracting")
+    job["progress"] = 0.4
     with tempfile.TemporaryDirectory() as td:
         wav = Path(td) / "audio.wav"
         core.extract_audio(d / p["source"], wav)
-        job["message"], job["progress"] = "识别语音…", 0.55
+        say(job, "asr.recognizing")
+        job["progress"] = 0.55
         with MODEL_LOCK:
             sentences = core.recognize(wav, core.load_hotwords(ROOT / "hotwords.txt"))
     (d / "words.json").write_text(json.dumps(
         {"source": p["name"], "sentences": [[asdict(u) for u in s] for s in sentences]},
         ensure_ascii=False), encoding="utf-8")
-    job["message"], job["progress"] = "断句…", 0.9
+    say(job, "asr.splitting")
+    job["progress"] = 0.9
     p = load_project(pid)
     p["cues"] = cues_from_words(pid, max_chars)
     p["max_chars"] = max_chars
     save_project(p)
-    job["message"] = f"完成，共 {len(p['cues'])} 条字幕"
+    say(job, "asr.done", n=len(p["cues"]))

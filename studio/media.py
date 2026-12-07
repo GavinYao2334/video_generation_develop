@@ -1,4 +1,4 @@
-"""FFmpeg / ffprobe 封装：读视频信息、选编码器、带进度地运行 ffmpeg。"""
+"""FFmpeg / ffprobe helpers: read video info, pick an encoder, run ffmpeg with progress."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,9 @@ from pathlib import Path
 
 import subtitle as core
 
-# 浏览器能直接播放的视频编码；其他(如部分手机的 HEVC/10bit)会自动转一份预览副本
+from .i18n import AppError
+
+# Codecs browsers can play directly; anything else (e.g. some phones' HEVC/10-bit) gets a preview copy
 PLAYABLE = {"h264", "vp8", "vp9", "av1"}
 
 
@@ -23,7 +25,7 @@ def probe(video: Path) -> dict:
     v = next((s for s in streams if s.get("codec_type") == "video"), None)
     a = next((s for s in streams if s.get("codec_type") == "audio"), None)
     if not v:
-        raise ValueError("文件里没有视频画面")
+        raise AppError("media.noVideo")
     w, h = core.probe_size(video)
     return {
         "w": w, "h": h,
@@ -67,14 +69,14 @@ def qsv_available() -> bool:
 
 
 def video_encoder_args(mode: str, quality: int) -> list[str]:
-    """mode: fast(英特尔核显硬件编码) / quality(CPU x264)。quality: 数值越小越清晰。"""
+    """mode: fast (Intel iGPU hardware encoding) / quality (CPU x264). quality: lower is sharper."""
     if mode == "fast" and qsv_available():
         return ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", str(quality), "-look_ahead", "0"]
     return ["-c:v", "libx264", "-preset", "medium", "-crf", str(quality), "-pix_fmt", "yuv420p"]
 
 
 def ffmpeg_progress(cmd: list[str], duration: float, job: dict, lo: float, hi: float, cwd: Path | None = None):
-    """运行 ffmpeg 并把进度写进 job(范围 lo~hi)。"""
+    """Run ffmpeg and write its progress into job (scaled to lo~hi)."""
     cmd = cmd[:1] + ["-progress", "pipe:1", "-nostats", "-loglevel", "error"] + cmd[1:]
     proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding="utf-8", errors="replace")
@@ -89,4 +91,4 @@ def ffmpeg_progress(cmd: list[str], duration: float, job: dict, lo: float, hi: f
             job["progress"] = lo + (hi - lo) * max(0.0, min(1.0, t / duration))
     proc.wait()
     if proc.returncode != 0:
-        raise RuntimeError("FFmpeg 出错：" + "".join(err)[-800:])
+        raise AppError("ffmpeg.failed", status=500, detail="".join(err)[-800:])

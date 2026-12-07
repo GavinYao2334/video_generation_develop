@@ -1,7 +1,7 @@
-"""路径常量 + 模型配置(config.toml)。
+"""Path constants + model config (config.toml).
 
-config.toml 第一次启动时从 config.example.toml 复制生成，不提交到 git。
-key 只在真正调用模型时取出来用；对外(网页、日志)只说“已配置/未配置”和末尾 4 位。
+config.toml is copied from config.example.toml on first start and is not committed to git.
+The key is only read when a model is actually called; outwardly (web page, logs) we only say "set / not set" and show the last 4 characters.
 """
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ import os
 import shutil
 import tomllib
 from pathlib import Path
+
+from .i18n import DEFAULT, AppError
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = ROOT / "workspace"
@@ -18,8 +20,8 @@ CONFIG_FILE = ROOT / "config.toml"
 CONFIG_EXAMPLE = ROOT / "config.example.toml"
 
 
-class ConfigError(Exception):
-    """config.toml 缺项或格式不对。消息里不含 key 的值。"""
+class ConfigError(AppError):
+    """config.toml is missing an entry or is malformed. Messages never contain the key."""
 
 
 def ensure_config() -> None:
@@ -28,7 +30,7 @@ def ensure_config() -> None:
 
 
 def load_config() -> dict:
-    """每次现读文件：改完 config.toml 不用重启。"""
+    """Read the file every time, so edits to config.toml need no restart."""
     ensure_config()
     if not CONFIG_FILE.exists():
         return {}
@@ -36,41 +38,40 @@ def load_config() -> dict:
         with CONFIG_FILE.open("rb") as f:
             return tomllib.load(f)
     except tomllib.TOMLDecodeError as e:
-        raise ConfigError(f"config.toml 格式有误：{e}") from None
+        raise ConfigError("config.bad", detail=str(e)) from None
+
+
+def _key(prov: dict) -> str:
+    return prov.get("api_key") or os.environ.get(prov.get("api_key_env") or "", "")
 
 
 def model_config(role: str) -> dict:
-    """取某个用途(vision / text)的完整调用参数：provider、model、base_url、api_key。"""
+    """Full call parameters for a role (vision / text): provider, model, base_url, api_key."""
     cfg = load_config()
     m = cfg.get("models", {}).get(role)
     if not m or not m.get("provider") or not m.get("model"):
-        raise ConfigError(f"config.toml 里没有配置 [models.{role}]")
+        raise ConfigError("config.noModel", role=role)
     prov = cfg.get("providers", {}).get(m["provider"])
     if not prov or not prov.get("base_url"):
-        raise ConfigError(f"config.toml 里没有配置 [providers.{m['provider']}]")
-    key = prov.get("api_key") or os.environ.get(prov.get("api_key_env") or "", "")
+        raise ConfigError("config.noProvider", provider=m["provider"])
+    key = _key(prov)
     if not key:
-        raise ConfigError(f"还没有填 {m['provider']} 的 API key（config.toml）")
+        raise ConfigError("config.noKey", provider=m["provider"])
     return {"role": role, "provider": m["provider"], "model": m["model"],
             "base_url": prov["base_url"], "api_key": key}
 
 
-def mask_key(key: str | None) -> str:
-    if not key:
-        return "未配置"
-    return f"已配置（…{key[-4:]}）" if len(key) >= 12 else "已配置"
-
-
-def llm_status() -> dict:
-    """给网页看的配置概况：每个用途用哪家、哪个模型、key 填没填。绝不返回 key 本身。"""
+def llm_status(lang: str = DEFAULT) -> dict:
+    """Config overview for the web page: provider, model and whether a key is set, per role. Never returns the key.
+    key_tail (last 4 characters) is only given for keys of 12+ characters; for shorter keys it would reveal too much."""
     try:
         cfg = load_config()
     except ConfigError as e:
-        return {"error": str(e), "models": {}}
+        return {"error": e.text(lang), "models": {}}
     provs = cfg.get("providers", {})
     out = {}
     for role, m in cfg.get("models", {}).items():
-        prov = provs.get(m.get("provider"), {})
-        key = prov.get("api_key") or os.environ.get(prov.get("api_key_env") or "", "")
-        out[role] = {"provider": m.get("provider"), "model": m.get("model"), "key": mask_key(key)}
+        key = _key(provs.get(m.get("provider"), {}))
+        out[role] = {"provider": m.get("provider"), "model": m.get("model"),
+                     "key_set": bool(key), "key_tail": key[-4:] if len(key) >= 12 else None}
     return {"error": None, "models": out}

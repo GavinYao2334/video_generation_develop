@@ -1,7 +1,7 @@
-"""剪辑与导出。
+"""Cutting and export.
 
-project.json 里只记“剪掉哪些时间段”，原视频和字幕都不动，所以随时能恢复。
-剪掉的区间由前端算好(文字剪辑 + 按时间剪 + 去停顿合并后)存在 edit.removed，这里只负责应用。
+project.json only records which time ranges are cut; the original video and subtitles are untouched, so everything can be restored.
+The front end computes the cut ranges (text cuts + time cuts + pause removal, merged) into edit.removed; this module only applies them.
 """
 from __future__ import annotations
 
@@ -9,12 +9,14 @@ import time
 
 import subtitle as core
 
+from .i18n import AppError, t
+from .jobs import say
 from .media import ffmpeg_progress, qsv_available, video_encoder_args, video_fps
 from .projects import WORK, cues_objs, load_project, out_name, save_project
 
 
 def project_fps(p: dict) -> float | None:
-    """帧率：老项目没存过就现查一次并记下来。"""
+    """Frame rate: old projects that never stored it get probed once and saved."""
     if "fps" not in p["meta"]:
         p["meta"]["fps"] = video_fps(WORK / p["id"] / p["source"])
         save_project(p)
@@ -22,9 +24,9 @@ def project_fps(p: dict) -> float | None:
 
 
 def keep_segments(p: dict) -> list[tuple[float, float]]:
-    """返回要保留的片段 [(开始, 结束), ...]（原视频时间）。没有剪辑时就是整段。
-    剪切点对齐到视频帧边界：视频只能整帧剪、音频能精确到采样点，
-    不对齐的话每一刀音画差几毫秒，剪几十刀就明显不同步了。"""
+    """Return the segments to keep [(start, end), ...] in source time; the whole video when nothing is cut.
+    Cut points snap to frame boundaries: video can only be cut on whole frames while audio is sample-accurate,
+    so without snapping every cut shifts audio against video by a few ms, which becomes visible desync after dozens of cuts."""
     keep = _keep_raw(p)
     fps = project_fps(p)
     if not fps:
@@ -58,7 +60,7 @@ def is_cut(p: dict, keep: list[tuple[float, float]]) -> bool:
 
 
 def remap_cues(cues: list[core.Cue], keep: list[tuple[float, float]]) -> list[core.Cue]:
-    """把字幕从原视频时间换算到剪辑后的时间；整条被剪掉的字幕直接丢弃。"""
+    """Convert cues from source time to cut time; cues that are cut entirely are dropped."""
     offsets, acc = [], 0.0
     for a, b in keep:
         offsets.append(acc)
@@ -77,10 +79,10 @@ def remap_cues(cues: list[core.Cue], keep: list[tuple[float, float]]) -> list[co
 
 
 def cut_filter(keep: list[tuple[float, float]], has_audio: bool, video_tail: str, fps: float | None) -> str:
-    """生成 FFmpeg 滤镜：把每个保留片段 trim 出来再 concat 起来。
-    音频片段两端各加 10ms 淡入淡出，避免剪切点“咔哒”一声。"""
+    """Build the FFmpeg filter: trim each kept segment, then concat them.
+    Audio segments get a 10 ms fade in/out at both ends to avoid a click at each cut."""
     n = len(keep)
-    # 剪切点已对齐到帧时刻；视频的 trim 往前挪 1/4 帧，避免浮点误差多带或少带一帧
+    # Cut points are already on frame times; shift the video trim back 1/4 frame so float error never adds or drops a frame
     eps = 0.25 / fps if fps else 0.0
     parts = [f"[0:v]split={n}" + "".join(f"[v{i}]" for i in range(n))]
     if has_audio:
@@ -98,7 +100,13 @@ def cut_filter(keep: list[tuple[float, float]], has_audio: bool, video_tail: str
     return ";\n".join(parts)
 
 
+def cut_suffix(cut: bool, lang: str) -> str:
+    """File name suffix for a cut video / SRT, in the UI language ("_粗剪" / "_cut")."""
+    return t("file.cut", lang) if cut else ""
+
+
 def task_export(job: dict, pid: str, mode: str, quality: int, burn: bool) -> None:
+    lang = job["lang"]
     p = load_project(pid)
     d = WORK / pid
     out_dir = d / "output"
@@ -106,47 +114,47 @@ def task_export(job: dict, pid: str, mode: str, quality: int, burn: bool) -> Non
     keep = keep_segments(p)
     cut = is_cut(p, keep)
     if not keep:
-        raise ValueError("整段视频都被剪掉了")
+        raise AppError("export.allCut")
     if not burn and not cut:
-        raise ValueError("没有剪辑也不烧录字幕，原视频就是结果，不需要导出")
+        raise AppError("export.nothing")
     cues = cues_objs(p)
     if cut:
         cues = remap_cues(cues, keep)
     if burn and not cues:
-        raise ValueError("没有字幕可烧录")
+        raise AppError("export.noCues")
     out_len = sum(b - a for a, b in keep)
 
     ass = out_dir / "burn.ass"
     if cues:
-        core.write_srt(cues, out_dir / out_name(p, ("_粗剪" if cut else "") + ".srt"))  # 和导出视频时间轴一致
+        core.write_srt(cues, out_dir / out_name(p, cut_suffix(cut, lang) + ".srt"))  # same timeline as the exported video
     if burn:
         core.write_ass(cues, ass, (p["meta"]["w"], p["meta"]["h"]), p["style"])
-    suffix = ("_粗剪" if cut else "") + (core.BURN_SUFFIX if burn else "")
+    suffix = cut_suffix(cut, lang) + (t("file.burn", lang) if burn else "")
     out = out_dir / out_name(p, f"{suffix}.mp4")
     tmp = out_dir / "export.tmp.mp4"
     acodec = p["meta"].get("acodec")
     hw = mode == "fast" and qsv_available()
-    # 手机 10bit 视频要先转成 8bit，核显编码器只吃 nv12
+    engine = t("export.engineHw" if hw else "export.engineCpu", lang)
+    # 10-bit phone video must become 8-bit first; the iGPU encoder only accepts nv12
     tail = (f"ass={ass.name}," if burn else "") + f"format={'nv12' if hw else 'yuv420p'}"
     src = str((d / p["source"]).resolve())
 
     if cut:
-        # 片段可能有几百个，滤镜写进文件，避免命令行超长
+        # There may be hundreds of segments: write the filter to a file to avoid an overlong command line
         script = out_dir / "cut_filter.txt"
         script.write_text(cut_filter(keep, bool(acodec), tail, p["meta"].get("fps")), encoding="utf-8")
         maps = ["-map", "[vout]"] + (["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"] if acodec else [])
         cmd = ["ffmpeg", "-y", "-i", src, "-/filter_complex", script.name, *maps]
-        job["message"] = f"剪辑{'并烧录字幕' if burn else ''}中({'硬件加速' if hw else 'CPU 高画质'})，" \
-                         f"{len(keep)} 个片段…"
+        say(job, "export.cutting", burn=t("export.cuttingBurn", lang) if burn else "", engine=engine, n=len(keep))
     else:
         audio = ["-c:a", "copy"] if acodec in ("aac", "mp3") else (["-c:a", "aac", "-b:a", "192k"] if acodec else ["-an"])
         cmd = ["ffmpeg", "-y", "-i", src, "-vf", tail, *audio]
-        job["message"] = f"烧录中({'硬件加速' if hw else 'CPU 高画质'})…"
+        say(job, "export.burning", engine=engine)
     t0 = time.time()
     ffmpeg_progress([*cmd, *video_encoder_args(mode, quality), "-movflags", "+faststart", str(tmp.resolve())],
                     out_len, job, 0, 1, cwd=out_dir)
     tmp.replace(out)
-    job["message"] = f"导出完成，用时 {time.time() - t0:.0f} 秒"
+    say(job, "export.done", s=f"{time.time() - t0:.0f}")
     job["output"] = out.name
     p = load_project(pid)
     p["last_export"] = {"file": out.name, "time": time.time()}

@@ -1,23 +1,27 @@
-/* 字幕工作台前端：原生 JS，无需构建 */
+/* Subtitle Studio front end: plain JS, no build step */
 "use strict";
 
 // ---------------------------------------------------------------------------
-// 小工具
+// Helpers
 // ---------------------------------------------------------------------------
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
+// Put the static page into the chosen language before anything reads its text (tr / applyI18n live in i18n.js)
+applyI18n();
+
 async function api(path, opts = {}) {
-  const init = { ...opts };
+  // X-Lang tells the backend which language to use for its messages (errors, job progress, file names)
+  const init = { ...opts, headers: { "X-Lang": LANG } };
   if (opts.json !== undefined) {
     init.body = JSON.stringify(opts.json);
-    init.headers = { "Content-Type": "application/json" };
+    init.headers["Content-Type"] = "application/json";
     init.method = opts.method || "POST";
   }
   const r = await fetch(path, init);
   const ct = r.headers.get("content-type") || "";
   const data = ct.includes("json") ? await r.json() : await r.blob();
-  if (!r.ok) throw new Error((data && data.error) || `请求失败 ${r.status}`);
+  if (!r.ok) throw new Error((data && data.error) || tr("err.request", { status: r.status }));
   return data;
 }
 
@@ -53,32 +57,32 @@ function hexToRgba(hex, alpha255 = 0) {
 }
 
 // ---------------------------------------------------------------------------
-// 全局状态
+// Global state
 // ---------------------------------------------------------------------------
 const state = {
-  meta: null,        // /api/meta：字体、预设、模型状态
-  project: null,     // 当前项目
+  meta: null,        // /api/meta: fonts, presets, model status
+  project: null,     // current project
   cues: [],          // [{start,end,text}]
   style: null,
   activeIdx: -1,
-  history: [],       // 撤销栈
+  history: [],       // undo stack
   saveTimer: null,
-  // 剪辑（只记录剪掉的时间段，原视频和字幕都不动）
-  words: [],         // 逐字时间戳 [[start,end],...]，用来找说话停顿
-  edit: null,        // {cuts:[[a,b]], pause:{on,min,keep,max,override}}，存进 project.json
-  cutsMerged: [],    // 文字剪辑剪掉的区间（合并后）
-  pauses: [],        // 找到的停顿 [{key,a,b,len,range,broll,on}]
-  removed: [],       // 最终剪掉的区间 = 文字剪辑 ∪ 去停顿，播放和导出都用它
-  sel: new Set(),    // 剪辑页选中的字幕序号
+  // Cutting (only the cut time ranges are recorded; the original video and subtitles stay untouched)
+  words: [],         // per-character timestamps [[start,end],...], used to find pauses
+  edit: null,        // {cuts:[[a,b]], pause:{on,min,keep,max,override}}, saved in project.json
+  cutsMerged: [],    // ranges removed by text cuts (merged)
+  pauses: [],        // detected pauses [{key,a,b,len,range,broll,on}]
+  removed: [],       // final cut ranges = text cuts ∪ pause removal; used by playback and export
+  sel: new Set(),    // indices of cues selected on the cut tab
   selAnchor: -1,
-  range: { a: null, b: null },   // 手动选的时间区间（开头/结尾），用来按时间剪
-  preview: null,     // 试听时临时跳过的区间（还没真剪）
+  range: { a: null, b: null },   // manually chosen time range (start/end) for cutting by time
+  preview: null,     // range skipped temporarily while previewing (not actually cut yet)
 };
 const PAUSE_DEFAULT = { on: false, min: 0.6, keep: 0.3, max: 3, override: {} };
 const video = $("#video");
 
 // ---------------------------------------------------------------------------
-// 页面切换
+// Page switching
 // ---------------------------------------------------------------------------
 function showHome() {
   state.project = null;
@@ -92,7 +96,7 @@ function showHome() {
   showEntry(localStorage.getItem("homeEntry") || "subtitle");
 }
 
-// 首页两个入口：字幕剪辑 / 素材成片（记住上次选的）
+// The two home-page entries: subtitle editing / footage to video (remembers the last choice)
 function showEntry(name) {
   if (name !== "studio") name = "subtitle";
   localStorage.setItem("homeEntry", name);
@@ -112,18 +116,22 @@ async function loadLlm() {
     $(".empty", box).textContent = s.error;
     return;
   }
-  const names = { vision: "看图", text: "文字" };
   for (const [role, m] of Object.entries(s.models)) {
     const el = document.createElement("div");
     el.className = "llm-row";
     el.innerHTML = '<span class="role"></span><span class="model"></span><span class="key"></span>';
-    $(".role", el).textContent = names[role] || role;
+    const roleKey = `llm.role.${role}`;
+    $(".role", el).textContent = tr(roleKey) === roleKey ? role : tr(roleKey);
     $(".model", el).textContent = `${m.provider} · ${m.model}`;
-    $(".key", el).textContent = "API key " + m.key;
-    $(".key", el).classList.add(m.key === "未配置" ? "no" : "ok");
+    $(".key", el).textContent = !m.key_set ? tr("llm.keyUnset")
+      : m.key_tail ? tr("llm.keySetTail", { tail: m.key_tail }) : tr("llm.keySet");
+    $(".key", el).classList.add(m.key_set ? "ok" : "no");
     box.appendChild(el);
   }
-  if (!box.children.length) box.innerHTML = '<div class="empty">config.toml 里还没有配置模型。</div>';
+  if (!box.children.length) {
+    box.innerHTML = '<div class="empty"></div>';
+    $(".empty", box).textContent = tr("llm.none");
+  }
 }
 
 async function loadProjects() {
@@ -131,20 +139,22 @@ async function loadProjects() {
   const box = $("#projects");
   box.innerHTML = "";
   if (!list.length) {
-    box.innerHTML = '<div class="empty">还没有项目，拖一个视频进来试试。</div>';
+    box.innerHTML = '<div class="empty"></div>';
+    $(".empty", box).textContent = tr("home.empty");
     return;
   }
   for (const p of list) {
     const el = document.createElement("div");
     el.className = "proj";
     el.innerHTML = `<div class="proj-title"></div>
-      <div class="proj-meta">${fmtTime(p.duration)} · ${p.cues ? p.cues + " 条字幕" : "未生成字幕"} · ${new Date(p.created * 1000).toLocaleString()}</div>
-      <button class="proj-del" title="删除项目">✕</button>`;
+      <div class="proj-meta">${fmtTime(p.duration)} · ${p.cues ? tr("home.cues", { n: p.cues }) : tr("home.noCues")} · ${new Date(p.created * 1000).toLocaleString()}</div>
+      <button class="proj-del">✕</button>`;
     $(".proj-title", el).textContent = p.name;
+    $(".proj-del", el).title = tr("home.delete");
     el.onclick = () => openProject(p.id);
     $(".proj-del", el).onclick = async (e) => {
       e.stopPropagation();
-      if (!confirm(`删除项目「${p.name}」？\n会删除工作区里的视频副本、字幕和导出文件（原视频不受影响）。`)) return;
+      if (!confirm(tr("home.deleteConfirm", { name: p.name }))) return;
       await api(`/api/projects/${p.id}`, { method: "DELETE" });
       loadProjects();
     };
@@ -176,12 +186,13 @@ async function openProject(pid, pendingJob = null) {
   renderCues();
   $("#expDone").classList.toggle("hidden", !p.last_export);
   $("#expJob").classList.add("hidden");
-  $("#btnSrt").href = `/api/projects/${pid}/srt`;
-  $("#btnSrtSource").href = `/api/projects/${pid}/srt?timeline=source`;
+  // Links can't send headers, so the language goes in the query string (it picks the file name suffix)
+  $("#btnSrt").href = `/api/projects/${pid}/srt?lang=${LANG}`;
+  $("#btnSrtSource").href = `/api/projects/${pid}/srt?timeline=source&lang=${LANG}`;
   $("#btnDownload").href = `/api/projects/${pid}/output`;
 
   if (pendingJob && pendingJob.kind === "proxy") {
-    stageMsg("这个视频格式浏览器无法直接播放，正在生成预览副本…<br>（只用于预览，导出仍用原视频）");
+    stageMsg(tr("stage.proxy"));
     await watchJob(pendingJob.id, null);
     stageMsg(null);
   }
@@ -195,27 +206,28 @@ function stageMsg(html) {
 }
 
 // ---------------------------------------------------------------------------
-// 上传
+// Upload
 // ---------------------------------------------------------------------------
 function uploadFile(file) {
   const bar = $("#uploadBar");
   bar.classList.remove("hidden");
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `/api/upload?name=${encodeURIComponent(file.name)}`);
+  xhr.setRequestHeader("X-Lang", LANG);
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) $("div", bar).style.width = (e.loaded / e.total * 100) + "%"; };
   xhr.onload = () => {
     bar.classList.add("hidden");
     $("div", bar).style.width = "0";
     const res = JSON.parse(xhr.responseText || "{}");
-    if (xhr.status !== 200) return toast(res.error || "上传失败", true);
+    if (xhr.status !== 200) return toast(res.error || tr("upload.failed"), true);
     openProject(res.project.id, res.job);
   };
-  xhr.onerror = () => { bar.classList.add("hidden"); toast("上传失败", true); };
+  xhr.onerror = () => { bar.classList.add("hidden"); toast(tr("upload.failed"), true); };
   xhr.send(file);
 }
 
 const drop = $("#drop");
-// 只有首页的“字幕剪辑”入口可见时，拖进来的视频才上传
+// Dropped videos are uploaded only while the home page's "subtitle editing" entry is visible
 const dropActive = () => !$("#home").classList.contains("hidden") && !$("#entrySubtitle").classList.contains("hidden");
 $("#fileInput").onchange = (e) => e.target.files[0] && uploadFile(e.target.files[0]);
 ["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => {
@@ -232,7 +244,7 @@ document.addEventListener("drop", (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// 后台任务轮询
+// Background job polling
 // ---------------------------------------------------------------------------
 async function watchJob(jid, box) {
   if (box) {
@@ -254,11 +266,11 @@ async function watchJob(jid, box) {
 }
 
 // ---------------------------------------------------------------------------
-// 字幕叠加预览：按 subtitle.py 里 write_ass 完全相同的公式计算
+// Subtitle overlay preview: uses exactly the same formulas as write_ass in subtitle.py
 // ---------------------------------------------------------------------------
 const fontScaleCache = {};
-/** libass 把“字号”定义为字体的 (上伸+下伸) 总高度，而 CSS 的 font-size 是 em。
- *  这里用 canvas 量出字体的上下伸高度，得到换算系数，保证预览和导出一样大。 */
+/** libass defines "font size" as the font's total (ascent + descent) height, while CSS font-size is in em.
+ *  Measure ascent/descent with a canvas to get the conversion factor, so preview and export match in size. */
 function fontScale(font, bold) {
   const key = font + bold;
   if (fontScaleCache[key]) return fontScaleCache[key];
@@ -270,7 +282,7 @@ function fontScale(font, bold) {
 }
 
 function videoRect() {
-  // video 用 object-fit: contain，算出画面实际显示的区域
+  // The video uses object-fit: contain; work out the area the picture actually occupies
   const W = video.clientWidth, H = video.clientHeight;
   const { w, h } = state.project.meta;
   const ar = w / h;
@@ -280,7 +292,7 @@ function videoRect() {
 }
 
 function outlineShadows(r, color) {
-  // 用一圈 text-shadow 模拟 ASS 的圆形描边
+  // Simulate ASS's round outline with a ring of text-shadows
   if (r <= 0) return [];
   const out = [];
   const steps = Math.max(16, Math.ceil(r * 3));
@@ -303,7 +315,7 @@ function renderOverlay() {
   const idx = state.cues.findIndex((c) => t >= c.start && t < c.end);
   if (idx !== state.activeIdx) setActive(idx);
   const cue = state.cues[idx];
-  // 内容、样式、尺寸都没变就不重画(播放时每帧都会调用)
+  // Skip redrawing when text, style and size are unchanged (this runs every frame during playback)
   const key = cue ? JSON.stringify([cue.text, state.style, R.w, R.h]) : "";
   if (key === renderOverlay.lastKey) return;
   renderOverlay.lastKey = key;
@@ -358,7 +370,7 @@ function renderOverlay() {
   ov.replaceChildren(wrap);
 }
 
-// 播放时每一帧刷新叠加层
+// Refresh the overlay on every frame during playback
 function loop() {
   skipRemoved();
   renderOverlay();
@@ -367,7 +379,7 @@ function loop() {
 }
 
 // ---------------------------------------------------------------------------
-// 播放控制
+// Playback controls
 // ---------------------------------------------------------------------------
 const seek = $("#seek");
 let seeking = false;
@@ -384,21 +396,21 @@ $("#btnPlay").onclick = togglePlay;
 video.onclick = togglePlay;
 function togglePlay() { video.paused ? video.play() : video.pause(); }
 video.onerror = () => {
-  if (state.project && video.getAttribute("src")) stageMsg("浏览器无法播放这个视频文件。<br>可以继续生成和导出字幕，但无法预览。");
+  if (state.project && video.getAttribute("src")) stageMsg(tr("stage.unplayable"));
 };
 
 document.addEventListener("keydown", (e) => {
   if ($("#editor").classList.contains("hidden")) return;
-  // 只有焦点在“能打字”的地方才让出快捷键。进度条(range)、复选框、按钮被点过之后也会拿着焦点，
-  // 以前把所有 INPUT 都当成在打字，结果拖过进度条后空格、I/O 全失效。
+  // Only give up shortcuts when focus is somewhere you can type. The seek bar (range), checkboxes and buttons keep focus after a click;
+  // treating every INPUT as typing used to kill Space and I/O after dragging the seek bar.
   const ae = document.activeElement;
   const typing = ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable ||
     (ae.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(ae.type));
   if ((e.ctrlKey || e.metaKey) && e.key === "z" && !typing) { e.preventDefault(); undo(); return; }
   if (typing) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  // 下面这些键由我们处理，阻止浏览器默认行为：否则焦点在按钮上时空格会再点一次按钮，
-  // 焦点在进度条上时方向键会让进度条自己也跳一下
+  // We handle the keys below and block the browser default: otherwise Space re-clicks a focused button,
+  // and arrow keys also move a focused seek bar
   if (e.code === "KeyI") { e.preventDefault(); setRangeEnd("a"); return; }
   if (e.code === "KeyO") { e.preventDefault(); setRangeEnd("b"); return; }
   if (clipVisible() && (e.key === "Delete" || e.key === "Backspace")) {
@@ -413,16 +425,16 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// 字幕列表编辑
+// Subtitle list editing
 // ---------------------------------------------------------------------------
 function snapshot() {
-  // 字幕和剪辑一起记，Ctrl+Z 两边都能撤销
+  // Record subtitles and cuts together so Ctrl+Z undoes both
   state.history.push(JSON.stringify({ cues: state.cues, edit: state.edit }));
   if (state.history.length > 100) state.history.shift();
 }
 function undo() {
   const prev = state.history.pop();
-  if (!prev) return toast("没有可撤销的操作");
+  if (!prev) return toast(tr("toast.noUndo"));
   const s = JSON.parse(prev);
   state.cues = s.cues;
   state.edit = s.edit;
@@ -453,29 +465,29 @@ function renderCues() {
   const box = $("#cues");
   box.innerHTML = "";
   const max = +$("#maxChars").value || 14;
-  $("#cueCount").textContent = state.cues.length ? `共 ${state.cues.length} 条字幕` : "还没有字幕，点“生成字幕”";
-  $("#btnTranscribe").textContent = state.cues.length ? "重新识别" : "生成字幕";
-  state.sel.clear();               // 字幕条目变了，剪辑页的选择作废
+  $("#cueCount").textContent = state.cues.length ? tr("subs.count", { n: state.cues.length }) : tr("subs.noneHint");
+  $("#btnTranscribe").textContent = tr(state.cues.length ? "subs.regenerate" : "subs.generate");
+  state.sel.clear();               // cues changed, so the cut-tab selection is stale
   recomputeEdit();
   state.cues.forEach((c, i) => {
     const el = document.createElement("div");
     el.className = "cue" + (i === state.activeIdx ? " active" : "") + (displayLen(c.text) > max ? " long" : "")
       + (isCueCut(c) ? " cut" : "");
-    if (isCueCut(c)) el.title = "这句在“剪辑”页被剪掉了";
+    if (isCueCut(c)) el.title = tr("cue.cutTitle");
     el.dataset.idx = i;
     el.innerHTML = `
       <div class="cue-idx">${i + 1}</div>
       <div class="cue-times">
-        <input class="t-start" value="${fmtTime(c.start)}" title="开始时间">
+        <input class="t-start" value="${fmtTime(c.start)}" title="${tr("cue.start")}">
         <span class="arrow">→</span>
-        <input class="t-end" value="${fmtTime(c.end)}" title="结束时间">
+        <input class="t-end" value="${fmtTime(c.end)}" title="${tr("cue.end")}">
         <div class="cue-tools">
-          <button data-act="setStart" title="开始时间 = 当前播放位置">⇤</button>
-          <button data-act="setEnd" title="结束时间 = 当前播放位置">⇥</button>
-          <button data-act="split" title="在光标处拆成两条">✂</button>
-          <button data-act="merge" title="和下一条合并">⤓</button>
-          <button data-act="insert" title="在后面插入一条">＋</button>
-          <button data-act="del" class="del" title="删除">✕</button>
+          <button data-act="setStart" title="${tr("cue.setStart")}">⇤</button>
+          <button data-act="setEnd" title="${tr("cue.setEnd")}">⇥</button>
+          <button data-act="split" title="${tr("cue.split")}">✂</button>
+          <button data-act="merge" title="${tr("cue.merge")}">⤓</button>
+          <button data-act="insert" title="${tr("cue.insert")}">＋</button>
+          <button data-act="del" class="del" title="${tr("cue.del")}">✕</button>
         </div>
       </div>
       <textarea rows="1" spellcheck="false"></textarea>`;
@@ -496,7 +508,7 @@ function renderCues() {
       scheduleSave();
     });
     ta.addEventListener("change", () => {
-      // 文字改完(失焦)记一次撤销点
+      // Record an undo point once a text edit is finished (blur)
       if (ta.dataset.before !== ta.value) {
         const cur = c.text; c.text = ta.dataset.before; snapshot(); c.text = cur;
       }
@@ -505,7 +517,7 @@ function renderCues() {
       const inp = $(cls, el);
       inp.addEventListener("change", () => {
         const v = parseTime(inp.value);
-        if (v === null) { inp.value = fmtTime(c[key]); return toast("时间格式：分:秒，如 01:23.45", true); }
+        if (v === null) { inp.value = fmtTime(c[key]); return toast(tr("toast.timeFormat"), true); }
         snapshot();
         c[key] = v;
         if (c.end <= c.start) c.end = c.start + 0.5;
@@ -522,24 +534,24 @@ function cueAction(act, i, ta) {
   const c = state.cues[i], t = video.currentTime;
   snapshot();
   if (act === "setStart") { c.start = t; if (c.end <= t) c.end = t + 1; }
-  if (act === "setEnd") { if (t <= c.start) return toast("结束时间要晚于开始时间", true); c.end = t; }
+  if (act === "setEnd") { if (t <= c.start) return toast(tr("toast.endAfterStart"), true); c.end = t; }
   if (act === "del") state.cues.splice(i, 1);
   if (act === "insert") {
     const nxt = state.cues[i + 1];
     const start = c.end, end = nxt ? Math.max(start + 0.5, Math.min(nxt.start, start + 2)) : start + 2;
-    state.cues.splice(i + 1, 0, { start, end, text: "新字幕" });
+    state.cues.splice(i + 1, 0, { start, end, text: tr("cue.new") });
   }
   if (act === "merge") {
     const nxt = state.cues[i + 1];
-    if (!nxt) return toast("已经是最后一条");
+    if (!nxt) return toast(tr("toast.lastLine"));
     c.text = (c.text + nxt.text).replace(/\s+/g, " ");
     c.end = nxt.end;
     state.cues.splice(i + 1, 1);
   }
   if (act === "split") {
     const pos = ta.selectionStart;
-    if (!pos || pos >= c.text.length) return toast("先在文字里点一下要拆开的位置", true);
-    // 按字数比例估算拆分时间点
+    if (!pos || pos >= c.text.length) return toast(tr("toast.splitWhere"), true);
+    // Estimate the split time from the character ratio
     const ratio = displayLen(c.text.slice(0, pos)) / displayLen(c.text);
     const mid = c.start + (c.end - c.start) * ratio;
     state.cues.splice(i + 1, 0, { start: mid, end: c.end, text: c.text.slice(pos).trim() });
@@ -564,9 +576,9 @@ function setActive(idx) {
   }
 }
 
-// 生成 / 重新断句
+// Generate / re-break lines
 $("#btnTranscribe").onclick = async () => {
-  if (state.cues.length && !confirm("重新识别会覆盖当前所有字幕（包括你的修改），继续吗？")) return;
+  if (state.cues.length && !confirm(tr("confirm.retranscribe"))) return;
   const btn = $("#btnTranscribe");
   btn.disabled = true;
   try {
@@ -588,26 +600,26 @@ $("#btnTranscribe").onclick = async () => {
   }
 };
 $("#btnResplit").onclick = async () => {
-  if (!confirm("按新的字数重新断句，会覆盖你对字幕的修改，继续吗？")) return;
+  if (!confirm(tr("confirm.resplit"))) return;
   try {
     snapshot();
     const p = await api(`/api/projects/${state.project.id}/resplit`, { json: { max_chars: +$("#maxChars").value } });
     state.cues = p.cues;
     renderCues();
-    toast(`已重新断句，共 ${p.cues.length} 条（可 Ctrl+Z 撤销）`);
+    toast(tr("toast.resplit", { n: p.cues.length }));
   } catch (e) { toast(e.message, true); }
 };
 $("#maxChars").onchange = () => renderCues();
 
 // ---------------------------------------------------------------------------
-// 剪辑：按文字剪 + 去停顿
-// 原则：不改视频、不删字幕，只维护“剪掉的时间段”列表 → 随时一键恢复。
-//   edit.cuts   文字剪辑剪掉的区间（原视频时间）
-//   edit.pause  去停顿的参数；停顿本身每次根据逐字时间戳现算
-//   removed     两者合并后的最终结果，播放时跳过、导出时剪掉
+// Cutting: by text + pause removal
+// Principle: never modify the video or delete subtitles; only maintain a list of cut time ranges -> restorable at any time.
+//   edit.cuts   ranges removed by text cuts (source time)
+//   edit.pause  pause-removal settings; the pauses themselves are recomputed from per-character timestamps
+//   removed     both merged: skipped during playback, cut on export
 // ---------------------------------------------------------------------------
-const CUT_PAD = 0.05;      // 剪句子时往前多剪 50ms，免得留下上一个字的尾音
-const MIN_PIECE = 0.12;    // 夹在两段剪掉区间之间、短于这个的碎片一起剪掉
+const CUT_PAD = 0.05;      // cut 50 ms extra before a sentence so the previous word's tail doesn't linger
+const MIN_PIECE = 0.12;    // fragments shorter than this between two cut ranges are cut too
 
 function mergeRanges(rs) {
   const s = rs.filter((r) => r[1] > r[0]).map((r) => [r[0], r[1]]).sort((a, b) => a[0] - b[0]);
@@ -634,25 +646,25 @@ function overlapLen(rs, a, b) {
   return n;
 }
 
-/** 一条字幕被剪掉的判定：一半以上的时长落在文字剪辑区间里 */
+/** A cue counts as cut when more than half of its duration lies inside text-cut ranges */
 function isCueCut(c) {
   return overlapLen(state.cutsMerged, c.start, c.end) >= (c.end - c.start) * 0.5;
 }
 
-/** 剪掉第 first..last 条字幕(连续)要剪的区间：句子之间的空隙一起剪掉 */
+/** Ranges to cut for cues first..last (consecutive): the gaps between the sentences go too */
 function runRange(first, last) {
   const c = state.cues[first], prev = state.cues[first - 1];
   const a = Math.min(c.start, Math.max(prev ? prev.end : 0, c.start - CUT_PAD));
   return [a, state.cues[last].end];
 }
 
-/** 找说话停顿：相邻两个“没被剪掉的字”之间的空白。
- *  已被文字剪辑剪掉的部分不算停顿时长，这样剪掉一句后，前后两段空白会合成一段来判断。 */
+/** Find pauses: the silence between two adjacent characters that are not cut.
+ *  Parts already removed by text cuts don't count toward pause length, so after cutting a sentence the gaps before and after it are judged as one. */
 function computePauses() {
   const P = state.edit.pause, dur = state.project.meta.duration, cuts = state.cutsMerged;
   if (!state.words.length) return [];
   const kept = state.words.filter(([s, e]) => overlapLen(cuts, s, e) < (e - s) * 0.5);
-  const lead = P.keep * 0.4, tail = P.keep * 0.6;   // 留白：说话前留 40%，说完留 60%(尾音更容易被截)
+  const lead = P.keep * 0.4, tail = P.keep * 0.6;   // breathing room: 40% before speech, 60% after (word tails get clipped more easily)
   const res = [];
   let prev = 0;
   for (let i = 0; i <= kept.length; i++) {
@@ -660,11 +672,11 @@ function computePauses() {
     const next = isLast ? dur : kept[i][0];
     const len = next - prev - overlapLen(cuts, prev, next);
     if (len >= P.min) {
-      const a = isFirst ? 0 : prev + tail;     // 片头空白从 0 开始剪
-      const b = isLast ? dur : next - lead;    // 片尾空白剪到结尾
+      const a = isFirst ? 0 : prev + tail;     // leading silence is cut from 0
+      const b = isLast ? dur : next - lead;    // trailing silence is cut to the end
       if (b - a > 0.05) {
         const key = prev.toFixed(2);
-        const auto = !(P.max > 0 && len > P.max);    // 太长的空白多半是空镜，默认保留
+        const auto = !(P.max > 0 && len > P.max);    // very long gaps are probably B-roll, kept by default
         const ov = P.override[key];
         res.push({ key, a: prev, b: next, len, range: [a, b], broll: !auto, on: ov !== undefined ? ov : auto });
       }
@@ -691,7 +703,7 @@ function recomputeEdit() {
   state.removed = out;
 }
 
-/** 剪辑相关的所有显示：进度条红条、剪辑页文稿、统计、字幕页的“剪”标记 */
+/** Everything cut-related on screen: red marks on the seek bar, cut-tab transcript, stats, the "cut" tags on the subtitle tab */
 function renderEditViews() {
   if (!state.project) return;
   const dur = state.project.meta.duration;
@@ -702,24 +714,24 @@ function renderEditViews() {
   const nCut = state.cues.filter(isCueCut).length;
   const nPause = state.edit.pause.on ? state.pauses.filter((p) => p.on).length : 0;
   $("#clipSum").innerHTML = cutLen > 0
-    ? `原长 ${fmtMin(dur)} → <b>剪后 ${fmtMin(dur - cutLen)}</b>（剪掉 ${cutLen.toFixed(1)} 秒：${nCut} 句，${nPause} 处停顿）`
-    : "还没有剪辑";
+    ? tr("clip.sum", { orig: fmtMin(dur), after: fmtMin(dur - cutLen), len: cutLen.toFixed(1), n: nCut, p: nPause })
+    : tr("clip.none");
   $("#btnRestoreAll").disabled = !(state.edit.cuts.length || state.edit.pause.on);
 
   const P = state.edit.pause;
-  $("#btnPause").textContent = P.on ? "恢复所有停顿" : "去除停顿";
+  $("#btnPause").textContent = tr(P.on ? "clip.pauseRestore" : "clip.pauseBtn");
   $("#btnPause").classList.toggle("primary", !P.on);
-  if (!state.words.length) $("#pauseInfo").textContent = "需要先生成字幕";
+  if (!state.words.length) $("#pauseInfo").textContent = tr("clip.needSubs");
   else if (P.on) {
     const broll = state.pauses.filter((p) => p.broll && !p.on).length;
-    $("#pauseInfo").textContent = `剪了 ${nPause} 处` + (broll ? `，${broll} 段空镜保留` : "") + "，点文稿里的标记可单独切换";
-  } else $("#pauseInfo").textContent = `找到 ${state.pauses.filter((p) => p.on).length} 处停顿`;
+    $("#pauseInfo").textContent = tr("clip.pauseCut", { n: nPause }) + (broll ? tr("clip.pauseBroll", { n: broll }) : "") + tr("clip.pauseToggle");
+  } else $("#pauseInfo").textContent = tr("clip.pauseFound", { n: state.pauses.filter((p) => p.on).length });
 
-  // 导出页提示
+  // Hint on the export tab
   const note = $("#expCutNote");
   note.classList.toggle("hidden", !cutLen);
-  if (cutLen) note.textContent = `导出会应用剪辑：剪掉 ${cutLen.toFixed(1)} 秒，成片 ${fmtMin(dur - cutLen)}。`;
-  $("#srtNote").textContent = cutLen ? "已按剪辑后的时间轴对齐，和导出的粗剪视频配套。" : "导入剪映 / PR / 达芬奇用。";
+  if (cutLen) note.textContent = tr("export.cutNote", { len: cutLen.toFixed(1), after: fmtMin(dur - cutLen) });
+  $("#srtNote").textContent = tr(cutLen ? "export.srtCut" : "export.srtNote");
   $("#btnSrtSource").classList.toggle("hidden", !cutLen);
 
   renderSegs();
@@ -734,12 +746,16 @@ function clipVisible() {
   return !$("#editor").classList.contains("hidden") && !$('[data-panel="clip"]').classList.contains("hidden");
 }
 
-/** 剪辑页的文稿：字幕连成段落，停顿显示成小标记 */
+/** Transcript on the cut tab: cues joined into paragraphs, pauses shown as small markers */
 function renderClip() {
   const box = $("#transcript");
-  if (!state.cues.length) { box.innerHTML = '<div class="empty">先在“字幕”页生成字幕。</div>'; return; }
+  if (!state.cues.length) {
+    box.innerHTML = '<div class="empty"></div>';
+    $(".empty", box).textContent = tr("transcript.needSubs");
+    return;
+  }
   const items = state.cues.map((c, i) => ({ t: c.start, i }));
-  // 停顿标记放在“下一句话开口之前”，跨过被剪句子的停顿就会显示在被剪句子后面
+  // A pause marker sits right before the next sentence starts, so a pause spanning a cut sentence shows after that sentence
   if (state.edit.pause.on) state.pauses.forEach((p) => items.push({ t: p.b - 1e-4, p }));
   items.sort((x, y) => x.t - y.t);
   const frag = document.createDocumentFragment();
@@ -748,8 +764,8 @@ function renderClip() {
     if (it.p) {
       const p = it.p, el = document.createElement("span");
       el.className = "pz" + (p.on ? " on" : "") + (p.broll ? " broll" : "");
-      el.textContent = `${p.on ? "✂" : "⏸"} ${p.len.toFixed(1)}s${p.broll && !p.on ? " 空镜" : ""}`;
-      el.title = p.on ? "这段停顿会被剪掉，点击保留" : "这段停顿保留，点击剪掉";
+      el.textContent = `${p.on ? "✂" : "⏸"} ${p.len.toFixed(1)}s${p.broll && !p.on ? " " + tr("pause.broll") : ""}`;
+      el.title = tr(p.on ? "pause.cutTitle" : "pause.keepTitle");
       el.onclick = () => togglePause(p.key, !p.on);
       frag.appendChild(el);
       continue;
@@ -790,13 +806,13 @@ function updateSelClasses() {
   updateSelInfo();
 }
 function updateSelInfo() {
-  $("#selInfo").textContent = state.sel.size ? `已选 ${state.sel.size} 句` : "";
+  $("#selInfo").textContent = state.sel.size ? tr("clip.selInfo", { n: state.sel.size }) : "";
 }
 
-/** 剪掉 / 恢复选中的句子。连续选中的句子当作一整段处理，中间的空隙也一起剪 */
+/** Cut / restore the selected sentences. Consecutive selections count as one block, including the gaps between them */
 function setCutSel(cut) {
   const idx = [...state.sel].sort((a, b) => a - b);
-  if (!idx.length) return toast("先在下面的文稿里点选句子");
+  if (!idx.length) return toast(tr("toast.selectFirst"));
   snapshot();
   let cuts = state.edit.cuts;
   for (let k = 0; k < idx.length;) {
@@ -810,8 +826,8 @@ function setCutSel(cut) {
   state.edit.cuts = mergeRanges(cuts);
   afterEdit();
 }
-/** 前一句 / 后一句已经剪掉时，把它们之间的空白也剪掉，免得两刀之间留一小段没人说话的画面。
- *  空白长于“空镜”阈值的不动（可能是想留的画面），需要的话用“按时间剪”手动剪。 */
+/** When the previous / next sentence is already cut, also cut the gap in between, so no silent sliver is left between two cuts.
+ *  Gaps longer than the B-roll threshold are left alone (maybe footage worth keeping); cut them by time if needed. */
 function bridgeNeighbors(first, last, a, b) {
   const lim = state.edit.pause.max > 0 ? state.edit.pause.max : Infinity;
   const prev = state.cues[first - 1], next = state.cues[last + 1];
@@ -836,7 +852,7 @@ function afterEdit() {
   scheduleSave();
 }
 
-/** 播放时跳过剪掉的区间(预览剪辑后的效果) */
+/** Skip cut ranges during playback (preview of the cut result) */
 function skipRemoved() {
   if (video.paused) return;
   const t = video.currentTime;
@@ -847,7 +863,7 @@ function skipRemoved() {
   if (r) video.currentTime = Math.min(r[1], video.duration || r[1]);
 }
 
-// 主循环用 requestAnimationFrame(每帧检查)；页面在后台时 rAF 会暂停，timeupdate 兜底
+// The main loop uses requestAnimationFrame (checks every frame); rAF pauses in background tabs, so timeupdate is the fallback
 video.addEventListener("timeupdate", skipRemoved);
 video.addEventListener("pause", () => { state.preview = null; });
 
@@ -860,14 +876,14 @@ function fillPauseForm() {
 for (const [id, key, lo, hi] of [["pMin", "min", 0.2, 5], ["pKeep", "keep", 0, 2], ["pMax", "max", 0, 120]]) {
   $("#" + id).addEventListener("change", (e) => {
     const v = parseFloat(e.target.value);
-    if (!(v >= lo && v <= hi)) { e.target.value = state.edit.pause[key]; return toast(`请输入 ${lo} ~ ${hi}`, true); }
+    if (!(v >= lo && v <= hi)) { e.target.value = state.edit.pause[key]; return toast(tr("toast.range", { lo, hi }), true); }
     snapshot();
     state.edit.pause[key] = v;
     afterEdit();
   });
 }
 $("#btnPause").onclick = () => {
-  if (!state.words.length) return toast("先在“字幕”页生成字幕，才知道哪里在说话", true);
+  if (!state.words.length) return toast(tr("toast.needWords"), true);
   snapshot();
   state.edit.pause.on = !state.edit.pause.on;
   afterEdit();
@@ -880,12 +896,12 @@ $("#btnRestoreAll").onclick = () => {
   state.edit = { cuts: [], pause: { ...state.edit.pause, on: false, override: {} } };
   clearRange();
   afterEdit();
-  toast("已全部恢复（Ctrl+Z 可撤销）");
+  toast(tr("toast.restoredAll"));
 };
 
 // ---------------------------------------------------------------------------
-// 按时间剪：手动设开头/结尾（I / O 键，或在进度条下方的细条上拖），剪掉任意一段
-// 和按文字剪共用 edit.cuts，所以“剪掉的片段”列表里两种都有，都能单独恢复
+// Cut by time: set start/end by hand (I / O keys, or drag on the strip under the seek bar) to cut any range
+// Shares edit.cuts with text cuts, so the cut list shows both kinds and each can be restored on its own
 // ---------------------------------------------------------------------------
 function rangeReady() { return state.range.a !== null && state.range.b !== null; }
 function clearRange() {
@@ -905,24 +921,24 @@ function setRangeEnd(which) {
   if (which === "a") { a = t; if (b !== null && b <= a) b = null; }
   else { b = t; if (a !== null && a >= b) a = null; }
   setRange(a, b);
-  if (!clipVisible()) toast(which === "a" ? `开头 ${fmtTime(t)}` : `结尾 ${fmtTime(t)}`);
+  if (!clipVisible()) toast(tr(which === "a" ? "toast.rangeStart" : "toast.rangeEnd", { t: fmtTime(t) }));
 }
-/** 选区已经整段剪掉了吗（是的话 Delete = 恢复） */
+/** Is the selected range already cut in full? (if so, Delete = restore) */
 function rangeIsCut() {
   const { a, b } = state.range;
   return overlapLen(state.cutsMerged, a, b) >= (b - a) - 0.01;
 }
 function toggleRangeCut() {
-  if (!rangeReady()) return toast("先设好开头和结尾（I / O 键，或在进度条下方拖一段）", true);
+  if (!rangeReady()) return toast(tr("toast.rangeFirst"), true);
   const { a, b } = state.range;
-  if (b - a < 0.04) return toast("选区太短了", true);
+  if (b - a < 0.04) return toast(tr("toast.rangeShort"), true);
   snapshot();
   const restore = rangeIsCut();
   state.edit.cuts = restore ? mergeRanges(subtractRange(state.edit.cuts, a, b)) : mergeRanges([...state.edit.cuts, [a, b]]);
   state.range = { a: null, b: null };
   afterEdit();
   if (!restore) { $("#skipCuts").checked = true; video.currentTime = Math.max(0, a - 0.01); }
-  toast(restore ? `已恢复 ${(b - a).toFixed(1)} 秒` : `已剪掉 ${(b - a).toFixed(1)} 秒（Ctrl+Z 撤销）`);
+  toast(tr(restore ? "toast.restoredSec" : "toast.cutSec", { s: (b - a).toFixed(1) }));
 }
 
 function renderRange() {
@@ -941,13 +957,13 @@ function renderRange() {
   const ready = rangeReady();
   if (ready) {
     const cut = rangeIsCut();
-    info.innerHTML = `选区 <b>${fmtTime(a)} → ${fmtTime(b)}</b>（${(b - a).toFixed(2)} 秒）` +
-      (cut ? " · 已剪掉，按 Delete 恢复" : " · 按 Delete 剪掉");
-    $("#btnRangeCut").textContent = cut ? "恢复这段" : "剪掉这段";
+    info.innerHTML = tr("range.info", { a: fmtTime(a), b: fmtTime(b), len: (b - a).toFixed(2) }) +
+      tr(cut ? "range.infoCut" : "range.infoUncut");
+    $("#btnRangeCut").textContent = tr(cut ? "clip.rangeRestore" : "clip.rangeCut");
   } else {
-    info.textContent = a !== null ? `开头 ${fmtTime(a)}，再播放到结尾按 O` :
-      b !== null ? `结尾 ${fmtTime(b)}，再找到开头按 I` : "还没有选区";
-    $("#btnRangeCut").textContent = "剪掉这段";
+    info.textContent = a !== null ? tr("range.startOnly", { t: fmtTime(a) }) :
+      b !== null ? tr("range.endOnly", { t: fmtTime(b) }) : tr("clip.noRange");
+    $("#btnRangeCut").textContent = tr("clip.rangeCut");
   }
   $("#btnRangeCut").disabled = !ready;
   $("#btnRangePlay").disabled = !ready;
@@ -955,17 +971,17 @@ function renderRange() {
     Math.abs(+el.dataset.a - a) < 1e-3 && Math.abs(+el.dataset.b - b) < 1e-3));
 }
 
-/** “剪掉的片段”列表（按文字剪 + 按时间剪；去停顿的在文稿标记里管理） */
+/** The cut list (text cuts + time cuts; pause removal is managed by the markers in the transcript) */
 function renderSegs() {
   const segs = state.cutsMerged;
   $("#segBox").classList.toggle("hidden", !segs.length);
-  $("#segSum").textContent = `剪掉的片段（${segs.length} 段，不含停顿）`;
+  $("#segSum").textContent = tr("clip.segsN", { n: segs.length });
   const list = $("#segList");
   list.replaceChildren(...segs.map(([a, b]) => {
     const row = document.createElement("div");
     row.className = "seg";
     row.dataset.a = a; row.dataset.b = b;
-    row.innerHTML = `<span>${fmtTime(a)} → ${fmtTime(b)}</span><span class="len">${(b - a).toFixed(1)} 秒</span><button class="btn ghost">恢复</button>`;
+    row.innerHTML = `<span>${fmtTime(a)} → ${fmtTime(b)}</span><span class="len">${tr("seg.len", { s: (b - a).toFixed(1) })}</span><button class="btn ghost">${tr("seg.restore")}</button>`;
     row.onclick = () => { setRange(a, b); video.currentTime = a; };
     row.querySelector("button").onclick = (e) => {
       e.stopPropagation();
@@ -973,13 +989,13 @@ function renderSegs() {
       state.edit.cuts = mergeRanges(subtractRange(state.edit.cuts, a, b));
       clearRange();
       afterEdit();
-      toast(`已恢复 ${(b - a).toFixed(1)} 秒`);
+      toast(tr("toast.restoredSec", { s: (b - a).toFixed(1) }));
     };
     return row;
   }));
 }
 
-// 进度条下方的细条：按住拖动 = 选区间；单击红条 = 选中那段已剪的片段；单击空白 = 跳转
+// Strip under the seek bar: drag = select a range; click a red mark = select that cut piece; click empty space = seek
 (() => {
   const strip = $("#cutStrip");
   let start = null, startX = 0;
@@ -1008,7 +1024,7 @@ function renderSegs() {
       if (seg) { setRange(seg[0], seg[1]); video.currentTime = seg[0]; if (!clipVisible()) $('.tab[data-tab="clip"]').click(); }
       else {
         video.currentTime = start;
-        if (state.removed.some(([a, b]) => start >= a && start <= b)) toast("这段是去停顿剪掉的，点文稿里的停顿标记可以单独恢复");
+        if (state.removed.some(([a, b]) => start >= a && start <= b)) toast(tr("toast.pauseCutHere"));
       }
     };
     document.addEventListener("mousemove", move);
@@ -1016,10 +1032,10 @@ function renderSegs() {
   });
 })();
 
-// 说明文字默认收起：鼠标放在 i 上看提示，点一下展开 / 收起
+// Notes are collapsed by default: hover the i for a tooltip, click to expand / collapse
 $$(".tip").forEach((b) => {
   const note = $("#" + b.dataset.note);
-  b.title = note.textContent + "\n（点击展开）";
+  b.title = note.textContent + "\n" + tr("tip.expand");
   b.onclick = () => b.classList.toggle("on", !note.classList.toggle("hidden"));
 });
 $("#btnIn").onclick = () => setRangeEnd("a");
@@ -1028,16 +1044,16 @@ $("#btnRangeCut").onclick = toggleRangeCut;
 $("#btnRangePlay").onclick = () => {
   if (!rangeReady()) return;
   const { a, b } = state.range;
-  // 还没剪的选区：试听时临时跳过它，听剪掉之后接得顺不顺
+  // Range not cut yet: skip it temporarily while previewing, to hear whether the result flows
   state.preview = rangeIsCut() ? null : [a, b];
   video.currentTime = Math.max(0, a - 2);
   video.play();
 };
 
 // ---------------------------------------------------------------------------
-// 样式面板
+// Style panel
 // ---------------------------------------------------------------------------
-// 表单控件 ↔ style 字段的换算（style 里存的是相对比例，与 subtitle.py 一致）
+// Form controls <-> style fields (style stores relative proportions, same as subtitle.py)
 const styleFields = {
   stSize: { get: (s) => Math.round(s.font_size * 1080), set: (s, v) => (s.font_size = v / 1080), fmt: (v) => v + "px" },
   stOutline: { get: (s) => Math.round(s.outline * 100), set: (s, v) => (s.outline = v / 100), fmt: (v) => v + "%" },
@@ -1051,9 +1067,11 @@ const styleFields = {
 
 function fillStyleForm() {
   const st = state.style;
-  $("#stPreset").innerHTML = '<option value="">（自定义）</option>' +
+  $("#stPreset").innerHTML = `<option value="">${tr("style.custom")}</option>` +
     Object.keys(state.meta.styles).map((n) => `<option>${n}</option>`).join("");
-  $("#stFont").innerHTML = state.meta.fonts.map((f) => `<option value="${f.name}">${f.label}</option>`).join("");
+  // Fonts: Chinese display name in the Chinese UI, the font's own (English) name otherwise
+  $("#stFont").innerHTML = state.meta.fonts
+    .map((f) => `<option value="${f.name}">${LANG === "zh" ? f.label : f.name}</option>`).join("");
   if (!state.meta.fonts.some((f) => f.name === st.font)) {
     $("#stFont").insertAdjacentHTML("beforeend", `<option value="${st.font}">${st.font}</option>`);
   }
@@ -1074,7 +1092,7 @@ function syncBoxRows() {
   const on = $("#stBox").checked;
   $$(".box-on").forEach((e) => e.classList.toggle("hidden", !on));
   $$(".box-off").forEach((e) => e.classList.toggle("hidden", on));
-  $("#lblOutline").textContent = on ? "底框内边距" : "描边粗细";
+  $("#lblOutline").textContent = tr(on ? "style.boxPad" : "style.outline");
 }
 function styleChanged() {
   $("#stPreset").value = "";
@@ -1109,17 +1127,17 @@ $("#stPreset").onchange = (e) => {
   scheduleSave();
 };
 $("#btnSavePreset").onclick = async () => {
-  const name = prompt("预设名称：");
+  const name = prompt(tr("style.presetName"));
   if (!name) return;
   await api(`/api/styles/${encodeURIComponent(name)}`, { method: "PUT", json: state.style });
   state.meta = await api("/api/meta");
   fillStyleForm();
   $("#stPreset").value = name;
-  toast("已保存预设");
+  toast(tr("toast.presetSaved"));
 };
 
 // ---------------------------------------------------------------------------
-// 精确预览：后端用 FFmpeg 渲染当前帧
+// Exact preview: the backend renders the current frame with FFmpeg
 // ---------------------------------------------------------------------------
 $("#btnExact").onclick = async () => {
   video.pause();
@@ -1141,22 +1159,22 @@ $("#btnExact").onclick = async () => {
 };
 
 // ---------------------------------------------------------------------------
-// 导出
+// Export
 // ---------------------------------------------------------------------------
 $("#btnSrt").addEventListener("click", async (e) => {
   e.preventDefault();
   await saveNow();
-  location.href = `/api/projects/${state.project.id}/srt`;
+  location.href = $("#btnSrt").href;
 });
 $("#btnSrtSource").addEventListener("click", async (e) => {
   e.preventDefault();
   await saveNow();
-  location.href = `/api/projects/${state.project.id}/srt?timeline=source`;
+  location.href = $("#btnSrtSource").href;
 });
 $("#btnExport").onclick = async () => {
   const burn = $("#expBurn").checked;
-  if (burn && !state.cues.length) return toast("还没有字幕，取消勾选“烧录字幕”可以只导出剪辑", true);
-  if (!burn && !state.removed.length) return toast("没有剪辑也不烧录字幕，不需要导出", true);
+  if (burn && !state.cues.length) return toast(tr("toast.noSubsBurn"), true);
+  if (!burn && !state.removed.length) return toast(tr("toast.nothingToExport"), true);
   const btn = $("#btnExport");
   btn.disabled = true;
   $("#expDone").classList.add("hidden");
@@ -1177,7 +1195,7 @@ $("#btnExport").onclick = async () => {
 $("#btnReveal").onclick = () => api(`/api/projects/${state.project.id}/reveal`, { method: "POST" });
 
 // ---------------------------------------------------------------------------
-// 标签页、弹窗、热词
+// Tabs, dialogs, hotwords
 // ---------------------------------------------------------------------------
 $$(".tab").forEach((t) => (t.onclick = () => {
   $$(".tab").forEach((x) => x.classList.toggle("active", x === t));
@@ -1196,22 +1214,32 @@ $("#btnHotwords").onclick = async () => {
 $("#btnHotSave").onclick = async () => {
   await api("/api/hotwords", { method: "PUT", json: { hotwords: $("#hotText").value, corrections: $("#corrText").value } });
   $("#hotModal").classList.add("hidden");
-  toast("已保存");
+  toast(tr("toast.saved"));
 };
 $("#goHome").onclick = async () => { if (state.project) await saveNow(); showHome(); };
+
+// Settings: interface language. Switching saves pending edits and reloads, so every text is rebuilt in the new language.
+$("#langSelect").innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+$("#langSelect").value = LANG;
+$("#langSelect").onchange = async (e) => {
+  if (state.project) await saveNow();
+  localStorage.setItem("lang", e.target.value);
+  location.reload();
+};
+$("#btnSettings").onclick = () => $("#settingsModal").classList.remove("hidden");
 
 async function refreshModel() {
   const m = await api("/api/meta");
   state.meta = m;
   const pill = $("#modelPill");
-  const txt = { idle: "模型：未加载", loading: "模型：加载中…", ready: "模型：就绪", error: "模型：加载失败" };
-  pill.textContent = txt[m.model] || m.model;
+  const known = ["idle", "loading", "ready", "error"].includes(m.model);
+  pill.textContent = known ? tr(`model.${m.model}`) : m.model;
   pill.className = "pill " + (m.model === "ready" ? "ready" : m.model === "loading" ? "loading" : "");
   return m;
 }
 
 window.addEventListener("beforeunload", () => {
-  // 关闭页面前把还没保存的修改发出去(keepalive 保证请求不被中断)
+  // Before the page closes, send unsaved changes (keepalive keeps the request from being cancelled)
   if (!state.project || !state.saveTimer) return;
   fetch(`/api/projects/${state.project.id}`, {
     method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" },
@@ -1220,7 +1248,7 @@ window.addEventListener("beforeunload", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 启动
+// Startup
 // ---------------------------------------------------------------------------
 (async function init() {
   await refreshModel();

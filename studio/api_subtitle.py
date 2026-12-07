@@ -1,4 +1,4 @@
-"""字幕剪辑的网页接口(/api/meta、/api/projects/...、/api/hotwords、/api/styles)。"""
+"""Web API for subtitle editing (/api/meta, /api/projects/..., /api/hotwords, /api/styles)."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,8 @@ import subtitle as core
 
 from .asr import MODEL_STATE, cues_from_words, task_transcribe
 from .config import ROOT
-from .cutting import is_cut, keep_segments, remap_cues, task_export
+from .cutting import cut_suffix, is_cut, keep_segments, remap_cues, task_export
+from .i18n import AppError, req_lang
 from .jobs import JOBS, new_job, run_job
 from .media import needs_proxy, probe, qsv_available
 from .projects import (STYLES_FILE, WORK, cues_objs, default_style, load_project, load_styles, media_path,
@@ -26,7 +27,7 @@ from .projects import (STYLES_FILE, WORK, cues_objs, default_style, load_project
 
 router = APIRouter()
 
-# Windows 自带的中文字体：(显示名, ASS/CSS 用的字体名, 字体文件)
+# Chinese fonts that ship with Windows: (display name, font name used by ASS/CSS, font file)
 FONTS = [
     ("微软雅黑", "Microsoft YaHei", "msyh.ttc"),
     ("黑体", "SimHei", "simhei.ttf"),
@@ -71,13 +72,13 @@ async def api_upload(request: Request, name: str):
         meta = probe(src)
     except Exception as e:  # noqa: BLE001
         shutil.rmtree(d, ignore_errors=True)
-        raise HTTPException(400, f"无法读取这个视频：{e}")
+        raise AppError("upload.unreadable", detail=e if isinstance(e, AppError) else str(e)) from None
     p = {"id": pid, "name": name, "source": src.name, "created": time.time(), "meta": meta,
          "cues": [], "style": default_style(), "max_chars": 14, "proxy_ready": False}
     save_project(p)
     resp = {"project": p, "job": None}
     if needs_proxy(meta):
-        job = new_job("proxy", pid)
+        job = new_job("proxy", pid, req_lang(request))
         run_job(job, task_proxy, pid)
         resp["job"] = job
     return resp
@@ -86,7 +87,7 @@ async def api_upload(request: Request, name: str):
 @router.get("/api/projects/{pid}")
 def api_project(pid: str):
     p = load_project(pid)
-    # 附带逐字时间戳(只要开始/结束)，前端用它找说话停顿
+    # Include per-character timestamps (start/end only); the front end uses them to find pauses
     wf = pdir(pid) / "words.json"
     if wf.exists():
         words = json.loads(wf.read_text(encoding="utf-8"))
@@ -141,7 +142,7 @@ def api_media(pid: str):
 async def api_transcribe(pid: str, request: Request):
     body = await request.json() if await request.body() else {}
     load_project(pid)
-    job = new_job("transcribe", pid)
+    job = new_job("transcribe", pid, req_lang(request))
     run_job(job, task_transcribe, pid, float(body.get("max_chars", 14)))
     return job
 
@@ -150,7 +151,7 @@ async def api_transcribe(pid: str, request: Request):
 async def api_resplit(pid: str, request: Request):
     body = await request.json()
     if not (pdir(pid) / "words.json").exists():
-        raise HTTPException(400, "还没有识别结果")
+        raise AppError("resplit.noWords")
     p = load_project(pid)
     p["max_chars"] = float(body.get("max_chars", 14))
     p["cues"] = cues_from_words(pid, p["max_chars"])
@@ -163,23 +164,23 @@ async def api_export(pid: str, request: Request):
     body = await request.json()
     load_project(pid)
     if any(j["project"] == pid and j["kind"] == "export" and j["status"] == "running" for j in JOBS.values()):
-        raise HTTPException(409, "这个视频正在导出")
+        raise AppError("export.busy", status=409)
     mode = body.get("mode", "fast")
     quality = int(body.get("quality", 20 if mode == "fast" else 18))
-    job = new_job("export", pid)
+    job = new_job("export", pid, req_lang(request))
     run_job(job, task_export, pid, mode, quality, bool(body.get("burn", True)))
     return job
 
 
 @router.get("/api/projects/{pid}/srt")
-def api_srt(pid: str, timeline: str = "cut"):
-    """timeline=cut：对齐剪辑后的视频(默认)；timeline=source：对齐原视频。"""
+def api_srt(pid: str, request: Request, timeline: str = "cut"):
+    """timeline=cut: aligned to the cut video (default); timeline=source: aligned to the original video."""
     p = load_project(pid)
     cues, keep = cues_objs(p), keep_segments(p)
     name = out_name(p, ".srt")
     if timeline == "cut" and is_cut(p, keep):
         cues = remap_cues(cues, keep)
-        name = out_name(p, "_粗剪.srt")
+        name = out_name(p, cut_suffix(True, req_lang(request)) + ".srt")
     with tempfile.NamedTemporaryFile(suffix=".srt", delete=False) as f:
         tmp = Path(f.name)
     core.write_srt(cues, tmp)
@@ -193,7 +194,7 @@ def api_srt(pid: str, timeline: str = "cut"):
 def api_output(pid: str):
     p = load_project(pid)
     if not p.get("last_export"):
-        raise HTTPException(404, "还没有导出")
+        raise AppError("export.none", status=404)
     f = pdir(pid) / "output" / p["last_export"]["file"]
     return FileResponse(f, headers={"Content-Disposition": _disposition(f.name)})
 
@@ -217,7 +218,7 @@ def api_reveal(pid: str):
 
 @router.post("/api/projects/{pid}/frame")
 async def api_frame(pid: str, request: Request):
-    """用和导出完全相同的 FFmpeg/libass 渲染当前帧，作为“精确预览”。"""
+    """Render the current frame with exactly the same FFmpeg/libass as the export, as an "exact preview"."""
     body = await request.json()
     p = load_project(pid)
     t = float(body["t"])
