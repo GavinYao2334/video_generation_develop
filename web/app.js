@@ -91,6 +91,7 @@ function showHome() {
   video.load();
   $("#editor").classList.add("hidden");
   closeLibrary();
+  closeReference();
   $("#home").classList.remove("hidden");
   $("#projName").textContent = "";
   history.replaceState(null, "", "#");
@@ -98,14 +99,14 @@ function showHome() {
 }
 
 // The two home-page entries: subtitle editing / footage to video (remembers the last choice).
-// The footage-to-video side lives in library.js.
+// The footage-to-video side lives in library.js (batches) and templates.js (reference videos, style templates).
 function showEntry(name) {
   if (name !== "studio") name = "subtitle";
   localStorage.setItem("homeEntry", name);
   document.querySelectorAll(".entry").forEach((b) => b.classList.toggle("on", b.dataset.entry === name));
   $("#entrySubtitle").classList.toggle("hidden", name !== "subtitle");
   $("#entryStudio").classList.toggle("hidden", name !== "studio");
-  if (name === "subtitle") loadProjects(); else { loadLibraries(); loadLlm(); }
+  if (name === "subtitle") loadProjects(); else { loadLibraries(); loadTemplates(); loadReferences(); loadLlm(); }
 }
 document.querySelectorAll(".entry").forEach((b) => { b.onclick = () => showEntry(b.dataset.entry); });
 
@@ -1261,6 +1262,10 @@ window.addEventListener("beforeunload", () => {
   const pid = location.hash.slice(1);
   if (pid.startsWith("lib/")) {
     try { await openLibrary(pid.slice(4)); } catch { showHome(); }
+  } else if (pid.startsWith("ref/")) {
+    try { await openReference(pid.slice(4)); } catch { showHome(); }
+  } else if (pid.startsWith("tpl/")) {
+    try { await openTemplate(pid.slice(4)); } catch { showHome(); }
   } else if (pid) {
     try { await openProject(pid); } catch { showHome(); }
   } else {

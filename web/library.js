@@ -77,6 +77,8 @@ $("#libFileInput").onchange = (e) => {
 // ---------------------------------------------------------------------------
 async function openLibrary(lid) {
   const data = await api(`/api/libraries/${lid}`);
+  if (data.kind === "reference") return openReference(lid);   // templates.js
+  closeReference();
   closeLibrary();
   lib.data = data;
   lib.shotsSig = "";
@@ -267,7 +269,7 @@ function shotCard(s, srcName) {
   edit.onclick = (e) => { e.stopPropagation(); openShot(s.id); };
   el.onclick = () => toggleShot(s, el);
   if (s.type === "video") {
-    el.onmouseenter = () => startHover(el, s);
+    el.onmouseenter = () => startHover($(".shot-media", el), lib.data.id, s);
     el.onmouseleave = stopHover;
   }
   return el;
@@ -292,19 +294,19 @@ async function toggleShot(s, el) {
 }
 
 // ---------------------------------------------------------------------------
-// Hover playback: one muted <video> at a time, looping over the shot's time range
+// Hover playback: one muted <video> at a time, looping over the shot's time range (also used by templates.js)
 // ---------------------------------------------------------------------------
 let hoverVideo = null;
-function startHover(card, s) {
+function startHover(box, lid, s) {
   stopHover();
   const v = document.createElement("video");
   v.muted = true;
   v.playsInline = true;
   v.preload = "auto";
-  v.src = `/api/libraries/${lib.data.id}/media/${s.source}#t=${s.start}`;
+  v.src = `/api/libraries/${lid}/media/${s.source}#t=${s.start}`;
   v.ontimeupdate = () => { if (v.currentTime >= s.end - 0.05) v.currentTime = s.start; };
   v.onended = () => { v.currentTime = s.start; v.play().catch(() => {}); };
-  $(".shot-media", card).appendChild(v);
+  box.appendChild(v);
   v.play().catch(() => {});
   hoverVideo = v;
 }
@@ -518,20 +520,28 @@ $("#libAsr").onchange = async (e) => {
 ["fSource", "fStatus", "fOrient", "fUse"].forEach((id) => { $("#" + id).onchange = renderShots; });
 $("#fText").oninput = renderShots;
 
-// Drag and drop: onto the "Footage to video" home entry = new batch; onto an open batch = add to it
+// Drag and drop on the "Footage to video" home entry: onto "Reference videos" = new references (templates.js),
+// anywhere else = new batch. Onto an open batch = add to it.
 const libHomeActive = () => !$("#home").classList.contains("hidden") && !$("#entryStudio").classList.contains("hidden");
 const libPageActive = () => !$("#library").classList.contains("hidden");
-["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, () => {
-  if (libHomeActive()) $("#libDrop").classList.add("over");
+const overRefDrop = (e) => e.target instanceof Element && !!e.target.closest("#refDrop");
+["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => {
+  if (libHomeActive()) {
+    $("#refDrop").classList.toggle("over", overRefDrop(e));
+    $("#libDrop").classList.toggle("over", !overRefDrop(e));
+  }
   if (libPageActive()) $("#library").classList.add("over");
 }));
 ["dragleave", "drop"].forEach((ev) => document.addEventListener(ev, () => {
   $("#libDrop").classList.remove("over");
+  $("#refDrop").classList.remove("over");
   $("#library").classList.remove("over");
 }));
 document.addEventListener("drop", (e) => {
   const files = [...e.dataTransfer.files];
   if (!files.length) return;
-  if (libHomeActive()) newLibraryWithFiles(files);
-  else if (libPageActive()) uploadLibFiles(files);
+  if (libHomeActive()) {
+    if (overRefDrop(e)) newReferences(files);
+    else newLibraryWithFiles(files);
+  } else if (libPageActive()) uploadLibFiles(files);
 });

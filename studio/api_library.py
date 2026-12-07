@@ -1,4 +1,4 @@
-"""Web API for the footage library (/api/libraries/...), including shot understanding."""
+"""Web API for libraries (/api/libraries/...): footage batches and reference videos, including shot understanding."""
 from __future__ import annotations
 
 import re
@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
 from . import library as L
+from . import templates as T
 from . import understand as U
 from .i18n import AppError, req_lang, t
 from .jobs import JOBS, new_job, run_job
@@ -17,16 +18,18 @@ router = APIRouter()
 
 
 @router.get("/api/libraries")
-def api_libraries():
-    return L.list_libraries()
+def api_libraries(kind: str = "footage"):
+    """kind: footage (shoot batches) or reference (hit videos for style templates)."""
+    return L.list_libraries(kind)
 
 
 @router.post("/api/libraries")
 async def api_library_new(request: Request):
+    """{name, kind}: kind is footage (default) or reference (one video, made into a style template)."""
     body = await request.json() if await request.body() else {}
     name = str(body.get("name") or "").strip() or t("library.defaultName", req_lang(request),
                                                      date=time.strftime("%Y-%m-%d %H:%M"))
-    return L.create_library(name)
+    return L.create_library(name, str(body.get("kind") or "footage"))
 
 
 @router.get("/api/libraries/{lid}")
@@ -34,6 +37,11 @@ def api_library(lid: str):
     lib = L.load_library(lid)
     lib["job"] = L.running_job(lid)
     lib["understand_job"] = L.running_job(lid, "understand")
+    lib["template_job"] = L.running_job(lid, "template")
+    if L.kind_of(lib) == "reference":
+        lib["stats"] = T.ref_stats(lib)
+        if not T.template_exists(lib.get("template")):
+            lib["template"] = None   # the template was deleted
     return lib
 
 
@@ -74,6 +82,13 @@ async def api_library_upload(lid: str, request: Request, name: str):
 @router.delete("/api/libraries/{lid}/files/{sid}")
 def api_library_remove(lid: str, sid: str):
     L.remove_source(lid, sid)
+    return {"ok": True}
+
+
+@router.post("/api/libraries/{lid}/files/{sid}/discard")
+def api_library_discard(lid: str, sid: str):
+    """Delete the video file itself but keep its analysis (shots, keyframes, speech, tags)."""
+    L.discard_media(lid, sid)
     return {"ok": True}
 
 
@@ -128,9 +143,11 @@ async def api_understand(lid: str, request: Request):
 
 @router.post("/api/libraries/{lid}/understand/stop")
 def api_understand_stop(lid: str):
-    jid = L.running_job(lid, "understand")
-    if jid:
-        U.stop_job(jid)
+    """Stops shot understanding, or making a template (which starts with shot understanding)."""
+    for kind in ("understand", "template"):
+        jid = L.running_job(lid, kind)
+        if jid:
+            U.stop_job(jid)
     return {"ok": True}
 
 

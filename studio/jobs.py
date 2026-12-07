@@ -14,7 +14,8 @@ def new_job(kind: str, pid: str, lang: str = DEFAULT) -> dict:
     """lang: language for this job's progress and error messages (taken from the request that started it)."""
     jid = uuid.uuid4().hex[:10]
     job = {"id": jid, "kind": kind, "project": pid, "status": "running", "lang": lang,
-           "progress": 0.0, "message": t("job.preparing", lang), "error": None, "started": time.time()}
+           "progress": 0.0, "message": t("job.preparing", lang), "error": None, "result": None,
+           "started": time.time()}
     JOBS[jid] = job
     return job
 

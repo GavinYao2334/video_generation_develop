@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import openai
@@ -125,8 +126,10 @@ def _msg(e: openai.APIStatusError) -> str:
 
 
 def chat_json(cfg: dict, messages: list, schema: type[BaseModel], usage: Usage,
-              stop: threading.Event | None = None, cl: OpenAI | None = None) -> BaseModel:
-    """Ask for JSON matching schema. If the reply doesn't parse or validate, show the model its mistake and ask again."""
+              stop: threading.Event | None = None, cl: OpenAI | None = None,
+              check: Callable[[BaseModel], str | None] | None = None) -> BaseModel:
+    """Ask for JSON matching schema. If the reply doesn't parse or validate, show the model its mistake and ask again.
+    check: optional extra rule beyond the schema; returns what is wrong with the reply, or None if it is fine."""
     cl = cl or client(cfg)
     msgs = list(messages)
     last = ""
@@ -136,14 +139,23 @@ def chat_json(cfg: dict, messages: list, schema: type[BaseModel], usage: Usage,
         usage.add(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
         text = resp.choices[0].message.content or ""
         try:
-            return schema.model_validate(extract_json(text))
+            result = schema.model_validate(extract_json(text))
         except (json.JSONDecodeError, ValidationError) as e:
             last = str(e)[:600]
-            msgs = msgs + [{"role": "assistant", "content": text},
-                           {"role": "user", "content": "The reply is not valid for the required format:\n" + last +
-                            "\nReply again with only the corrected JSON object."}]
+            problem = "The reply is not valid for the required format:\n" + last
+        else:
+            last = check(result) if check else None
+            if not last:
+                return result
+            problem = last
+        msgs = msgs + [{"role": "assistant", "content": text},
+                       {"role": "user", "content": problem + "\nReply again with only the corrected JSON object."}]
     raise LLMError("llm.badJson", detail=last[:200])
 
 
 def vision_config() -> dict:
     return model_config("vision")
+
+
+def text_config() -> dict:
+    return model_config("text")

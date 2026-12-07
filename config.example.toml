@@ -33,3 +33,7 @@ concurrency = 4                     # requests at the same time; lower it if the
 [models.text]                       # text: style templates, edit lists, captions
 provider = "bailian"
 model = "qwen-plus"
+# price_in = 0.8                    # yuan per million input tokens, from the Bailian console (enables the cost display)
+# price_out = 2.0                   # yuan per million output tokens
+# timeout = 120                     # seconds per request; a template summary writes about a thousand tokens
+# extra = { enable_thinking = false }

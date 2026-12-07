@@ -1,5 +1,8 @@
 """Footage library: a batch of videos and photos turned into a browsable list of shots.
 
+A library has a kind: "footage" (a shoot's videos and photos, the material for new videos) or "reference"
+(one hit video someone liked, analyzed the same way and then summarized into a style template, see templates.py).
+
 workspace/libraries/<id>/
   library.json   batch info, source files and shots (later phases add tags to the shot records)
   src/           the original files (v01.mov, p01.heic, ...)
@@ -57,6 +60,11 @@ PROXY_LONG = 960     # long side of preview copies (only used for hover playback
 KF_LONG = 720        # long side of keyframes
 KF_POS = (0.15, 0.5, 0.85)
 MIN_SHOT, MAX_SHOT = 0.5, 15.0
+# Reference videos: keep the real cuts (fast openings can cut every 0.3 s) and don't split long shots,
+# because the template is built from the actual rhythm. 0.3 s = the detector's own minimum (3 frames at 10 fps).
+REF_MIN_SHOT = 0.3
+KINDS = ("footage", "reference")
+JOB_KINDS = ("library", "understand", "template")   # jobs that work on a library; one of each at most
 
 # "Suggest excluding" thresholds, calibrated on test clips (see sharpness() and shot_metrics() for the units).
 # Sharp phone footage scores 30-60; a Gaussian blur of 1.5 px at 720 px already drops it to about 7.
@@ -111,26 +119,37 @@ def update_library(lid: str, fn) -> dict:
         return lib
 
 
-def list_libraries() -> list[dict]:
+def kind_of(lib: dict) -> str:
+    return lib.get("kind", "footage")   # libraries made before references existed have no kind
+
+
+def list_libraries(kind: str = "footage") -> list[dict]:
     out = []
     for d in sorted(LIBS.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
         if not (d / "library.json").exists():
             continue
         lib = load_library(d.name)
-        out.append({"id": lib["id"], "name": lib["name"], "created": lib["created"],
+        if kind_of(lib) != kind:
+            continue
+        out.append({"id": lib["id"], "name": lib["name"], "created": lib["created"], "kind": kind_of(lib),
                     "videos": sum(s["type"] == "video" for s in lib["sources"]),
                     "photos": sum(s["type"] == "photo" for s in lib["sources"]),
+                    "duration": round(sum(s["meta"].get("duration") or 0 for s in lib["sources"]), 1),
+                    "discarded": any(s.get("discarded") for s in lib["sources"]),
+                    "template": lib.get("template"),
                     "shots": len(lib["shots"]), "tagged": sum(bool(s.get("tags")) for s in lib["shots"]),
-                    "job": running_job(lib["id"]) or running_job(lib["id"], "understand")})
+                    "job": next(filter(None, (running_job(lib["id"], k) for k in JOB_KINDS)), None)})
     return out
 
 
-def create_library(name: str) -> dict:
+def create_library(name: str, kind: str = "footage") -> dict:
+    if kind not in KINDS:
+        kind = "footage"
     lid = uuid.uuid4().hex[:10]
     d = LIBS / lid
     for sub in ("src", "proxy", "kf", "asr"):
         (d / sub).mkdir(parents=True)
-    lib = {"id": lid, "name": name, "created": time.time(), "asr": True,
+    lib = {"id": lid, "name": name, "kind": kind, "created": time.time(), "asr": True,
            "sources": [], "shots": [], "next": {"v": 1, "p": 1, "s": 1}}
     with _lock(lid):
         _write(lib)
@@ -145,13 +164,14 @@ def delete_library(lid: str) -> None:
 
 
 def running_job(lid: str, kind: str = "library") -> str | None:
-    """Id of the batch's running job of this kind: "library" (file analysis) or "understand" (shot tags)."""
+    """Id of the batch's running job of this kind: "library" (file analysis), "understand" (shot tags)
+    or "template" (reference video -> style template)."""
     return next((j["id"] for j in JOBS.values()
                  if j["kind"] == kind and j["project"] == lid and j["status"] == "running"), None)
 
 
 def busy(lid: str) -> bool:
-    return bool(running_job(lid) or running_job(lid, "understand"))
+    return any(running_job(lid, k) for k in JOB_KINDS)
 
 
 # ---------------------------------------------------------------------------
@@ -162,6 +182,12 @@ def add_source(lid: str, name: str, tmp: Path) -> dict:
     d = ldir(lid)
     ext = Path(name).suffix.lower()
     kind = "photo" if ext in PHOTO_EXT else "video"
+    if kind_of(load_library(lid)) == "reference":
+        # A reference is exactly one video: its cuts and speech are what the template is made from
+        error = "ref.videoOnly" if kind == "photo" else "ref.oneVideo" if load_library(lid)["sources"] else None
+        if error:
+            tmp.unlink(missing_ok=True)
+            raise AppError(error)
     try:
         meta = photo_meta(tmp) if kind == "photo" else probe(tmp)
     except Exception as e:  # noqa: BLE001
@@ -234,7 +260,29 @@ def media_file(lid: str, sid: str) -> Path:
     src = next((s for s in load_library(lid)["sources"] if s["id"] == sid), None)
     if not src:
         raise AppError("library.noSource", status=404)
+    if src.get("discarded"):
+        raise AppError("ref.discarded", status=404)
     return d / (src["proxy"] or src["file"])
+
+
+def discard_media(lid: str, sid: str) -> None:
+    """Delete a source's video file (and preview copy) but keep everything learned from it: shots, keyframes,
+    speech, tags. Used for reference videos once they are analyzed, so the hit video itself isn't kept around."""
+    d = ldir(lid)
+    if busy(lid):
+        raise AppError("library.busy", status=409)
+
+    def rm(lib):
+        src = next((s for s in lib["sources"] if s["id"] == sid), None)
+        if not src:
+            raise AppError("library.noSource", status=404)
+        if src["status"] != "ready" or src["asr"] == "pending":
+            raise AppError("ref.notAnalyzed", status=409)
+        for f in (src["file"], src["proxy"]):
+            if f:
+                (d / f).unlink(missing_ok=True)
+        src.update(discarded=True, proxy=None)
+    update_library(lid, rm)
 
 
 # ---------------------------------------------------------------------------
@@ -264,7 +312,8 @@ def task_analyze(job: dict, lid: str) -> None:
                     say(job, "lib.photo", name=src["name"], i=i, n=len(visual))
                     shots, extra = analyze_photo(d, src), {}
                 else:
-                    shots, extra = analyze_video(job, d, src, i, len(visual), lo, lo + 2 * span)
+                    shots, extra = analyze_video(job, d, src, i, len(visual), lo, lo + 2 * span,
+                                                 reference=kind_of(lib) == "reference")
                 save_shots(lid, src["id"], shots, extra)
             except Exception as e:  # noqa: BLE001
                 msg = e.text(job["lang"]) if isinstance(e, AppError) else str(e)
@@ -332,13 +381,14 @@ def fit(w: int, h: int, long_side: int) -> tuple[int, int]:
     return max(2, round(w * k / 2) * 2), max(2, round(h * k / 2) * 2)
 
 
-def analyze_video(job: dict, d: Path, src: dict, i: int, n: int, lo: float, hi: float) -> tuple[list[dict], dict]:
+def analyze_video(job: dict, d: Path, src: dict, i: int, n: int, lo: float, hi: float,
+                  reference: bool = False) -> tuple[list[dict], dict]:
     meta = src["meta"]
     dur = float(meta["duration"])
     say(job, "lib.scanning", name=src["name"], i=i, n=n)
     proxy = f"proxy/{src['id']}.mp4" if needs_proxy(meta) else None
     stats, cuts = scan_video(d / src["file"], meta, d / proxy if proxy else None, job, lo, lo + (hi - lo) * 0.6)
-    bounds = build_shots(cuts, dur)
+    bounds = build_shots(cuts, dur, REF_MIN_SHOT, None) if reference else build_shots(cuts, dur)
     say(job, "lib.keyframes", name=src["name"], i=i, n=n)
 
     shots = []
@@ -364,7 +414,7 @@ def analyze_video(job: dict, d: Path, src: dict, i: int, n: int, lo: float, hi: 
     for s in shots:
         sharp = [sharpness(d / k) for k in s["keyframes"]]
         s["metrics"] = shot_metrics(stats, s["start"], s["end"], max(sharp))
-        finish_shot(s)
+        finish_shot(s, reference)
     return shots, {"proxy": proxy}
 
 
@@ -419,15 +469,16 @@ def scan_video(video: Path, meta: dict, proxy: Path | None, job: dict, lo: float
     return stats, cuts
 
 
-def build_shots(cuts: list[float], dur: float) -> list[tuple[float, float]]:
-    """Cut times -> (start, end) per shot. Merge pieces under MIN_SHOT into their shorter neighbour,
-    split shots over MAX_SHOT into equal parts."""
+def build_shots(cuts: list[float], dur: float, min_shot: float = MIN_SHOT,
+                max_shot: float | None = MAX_SHOT) -> list[tuple[float, float]]:
+    """Cut times -> (start, end) per shot. Merge pieces under min_shot into their shorter neighbour,
+    split shots over max_shot into equal parts (None: never split)."""
     pts = [0.0] + sorted(c for c in set(cuts) if 0 < c < dur) + [dur]
     segs = [[pts[k], pts[k + 1]] for k in range(len(pts) - 1)]
     length = lambda s: s[1] - s[0]  # noqa: E731
     while len(segs) > 1:
         k = min(range(len(segs)), key=lambda j: length(segs[j]))
-        if length(segs[k]) >= MIN_SHOT:
+        if length(segs[k]) >= min_shot:
             break
         if k == 0:
             j = 1
@@ -439,7 +490,7 @@ def build_shots(cuts: list[float], dur: float) -> list[tuple[float, float]]:
         segs[a:b + 1] = [[segs[a][0], segs[b][1]]]
     out = []
     for a, b in segs:
-        parts = max(1, math.ceil((b - a) / MAX_SHOT - 1e-9))
+        parts = max(1, math.ceil((b - a) / max_shot - 1e-9)) if max_shot else 1
         out += [(a + (b - a) * m / parts, a + (b - a) * (m + 1) / parts) for m in range(parts)]
     return out
 
@@ -498,8 +549,9 @@ def orientation(w: int, h: int) -> str:
     return "square"
 
 
-def finish_shot(s: dict) -> None:
-    """Quality flags and the suggested status. Only a suggestion: the user can flip any shot back."""
+def finish_shot(s: dict, reference: bool = False) -> None:
+    """Quality flags and the suggested status. Only a suggestion: the user can flip any shot back.
+    Shots of a reference video are always kept: every one of them is part of the rhythm being learned."""
     m = s["metrics"]
     flags = []
     if m["sharpness"] < BLUR_MAX:
@@ -512,7 +564,7 @@ def finish_shot(s: dict) -> None:
         flags.append("overexposed")
     if s["type"] == "video" and s["duration"] < SHORT_MAX:
         flags.append("short")
-    s.update(flags=flags, status="exclude" if flags else "keep", transcript="", tags=None)
+    s.update(flags=flags, status="exclude" if flags and not reference else "keep", transcript="", tags=None)
 
 
 # ---------------------------------------------------------------------------

@@ -129,6 +129,19 @@ Photos count as one shot each; iPhone HEIC photos are supported.
 - Click ✎ on a shot to see its keyframes and edit the tags by hand. Hand edits are never overwritten by later runs; **Understand this shot again** asks the model again for just that shot.
 - Use the search box (descriptions, tags, speech) and the **Any use** filter to find shots.
 
+#### Style templates from reference videos (needs an API key, costs money)
+
+A style template describes how a hit video is made, so new videos can follow the same recipe: its sections (hook, build-up, selling points, call to action...), rhythm, caption and on-screen text style, and voice-over.
+
+1. Save a hit video you like with the Douyin or Xiaohongshu app's own save button, and drop it onto **Reference videos** on the "Footage to video" home page. Each video becomes its own reference; the app finds its shots and recognizes its speech (free, on this computer).
+2. Open the reference and click **Make style template**. The vision model looks at each shot (what it shows, on-screen text and its style, techniques), then the text model (`[models.text]` in `config.toml`, `qwen-plus` by default) summarizes the whole video. The cost estimate is shown first; nothing is sent until you confirm.
+3. The page shows the reference's shots on the left, grouped into the template's sections, and the template on the right. Every field can be edited; click **Save**.
+
+- Durations, shot counts, the number of cuts in the first 3 seconds and the speech rate are measured by the app, not guessed by the model.
+- Templates keep only the method, never the video's pictures, music or wording. If the summary copies a phrase from the video's speech or on-screen text, the model is asked to rewrite it.
+- **Delete video file** removes the hit video itself but keeps its analysis. Deleting a reference keeps the templates made from it.
+- **Remake template** replaces the template's content (keeping its name). Shots are not sent again, so remaking only costs the summary.
+
 ### Improving recognition accuracy
 
 Click **Hotwords / corrections** in the top-right corner:
@@ -161,6 +174,7 @@ Common options: `--max-chars 12` (characters per line, default 14), `--style 黄
 - Footage batches (file copies, keyframes, analysis results) are in `workspace\libraries\`. Deleting a batch deletes its folder; your original files are untouched.
 - Personal settings are in `hotwords.txt`, `corrections.txt`, `styles.json` and `config.toml`. They are created from the matching `*.example.*` templates on first run and are listed in `.gitignore`, so they are never committed.
 - `config.toml` holds the address, API key and model names for large language models (Alibaba Cloud Bailian, etc.). Only “Footage to video” uses it; you don't need it for subtitles. Instead of writing the key into the file, you can set the `DASHSCOPE_API_KEY` environment variable. The web page only shows whether a key is set, never the key itself.
+- Reference videos are in `workspace\libraries\` too; style templates are in `workspace\templates\` (one JSON file each).
 - Shot-understanding results are cached in `workspace\cache\understand\`. Deleting that folder only means shots are sent to the model again next time.
 - The app only listens on `127.0.0.1`, so other devices on your network can't reach it.
 
@@ -185,7 +199,7 @@ Browsers can't play that format, so the app makes a preview copy. Export still u
 
 ```
 app.py                 Web backend entry point (FastAPI); only wires things together
-studio/                Backend modules: project storage, recognition, cutting/export, footage library, FFmpeg helpers, background jobs, config, web API
+studio/                Backend modules: project storage, recognition, cutting/export, footage library, shot understanding, style templates, model calls, FFmpeg helpers, background jobs, config, web API
 subtitle.py            Recognition, line breaking, SRT/ASS generation, burning (also usable on its own from the command line)
 web/                   Web front end
 启动字幕工作台.bat      Double-click to start
@@ -322,6 +336,19 @@ py -m venv .venv
 - 点镜头右上角的 ✎ 可以看关键帧、手动改标签。手动改过的标签不会被之后的批量理解覆盖；**重新理解这个镜头** 只对这一个镜头重新问模型。
 - 用搜索框（描述、标签、口播）和 **全部用途** 筛选找镜头。
 
+#### 从参考视频生成风格模板（需要 API key，会产生费用）
+
+风格模板记录一条爆款视频是怎么做的，新视频可以照着这个套路来：分成哪几段（钩子、场景递进、卖点、行动号召……）、节奏、字幕和花字的样式、口播的特点。
+
+1. 用抖音、小红书 App 自带的保存功能把喜欢的爆款视频存下来，拖到“素材成片”首页的 **参考视频** 区域。每条视频单独成为一个参考，程序会切镜头、识别口播（在本机完成，不花钱）。
+2. 打开参考视频，点 **生成风格模板**。看图模型先看每个镜头（拍了什么、画面上的文字和样式、用了什么手法），再由文本模型（`config.toml` 里的 `[models.text]`，默认 `qwen-plus`）总结整条视频。开始前会先显示预计费用，确认后才发送。
+3. 页面左边是参考视频的镜头，按模板的段落分组；右边是模板，每一项都能修改，改完点 **保存**。
+
+- 时长、镜头数、前 3 秒切换次数、口播语速都是程序测出来的，不是模型猜的。
+- 模板只保存方法，不保存原视频的画面、音乐和文案。如果总结里照抄了原视频的口播或画面文字，会让模型改写。
+- **删除原视频** 只删视频文件本身，分析结果保留。删除参考视频时，由它生成的模板也会保留。
+- **重新生成模板** 会覆盖模板内容（名字保留）。镜头不会再发一次，只花总结的钱。
+
 ### 提高识别准确率
 
 点页面右上角的 **热词 / 纠错表**：
@@ -354,6 +381,7 @@ py -m venv .venv
 - 素材批次（素材副本、关键帧、分析结果）在 `workspace\libraries\`。删除批次会删掉对应的文件夹，你的原文件不受影响。
 - 个人配置在 `hotwords.txt`、`corrections.txt`、`styles.json`、`config.toml`。第一次运行时从同名的 `*.example.*` 模板自动生成，已经写进 `.gitignore`，不会被提交到仓库。
 - `config.toml` 是大模型（阿里云百炼等）的地址、API key 和模型名，只有“素材成片”会用到，只用字幕功能不需要填。key 也可以不写进文件，改用环境变量 `DASHSCOPE_API_KEY`。网页上只显示 key 是否已配置，不会显示 key 本身。
+- 参考视频也在 `workspace\libraries\`；风格模板在 `workspace\templates\`（每个模板一个 JSON 文件）。
 - 镜头理解的结果缓存在 `workspace\cache\understand\`。删掉这个文件夹只是下次要重新发给模型。
 - 程序只监听本机地址 `127.0.0.1`，同一网络里的其他设备访问不到。
 
@@ -378,7 +406,7 @@ py -m venv .venv
 
 ```
 app.py                 网页后端入口（FastAPI），只负责组装
-studio/                后端各模块：项目存储、识别、剪辑导出、素材库、FFmpeg 封装、后台任务、配置读取、网页接口
+studio/                后端各模块：项目存储、识别、剪辑导出、素材库、镜头理解、风格模板、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
 subtitle.py            识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
 web/                   网页前端
 启动字幕工作台.bat      双击启动

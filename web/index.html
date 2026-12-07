@@ -55,10 +55,19 @@
     </label>
     <h3 class="section-title" data-i18n="lib.batches">素材批次</h3>
     <div class="projects" id="libraries"></div>
+    <h3 class="section-title"><span data-i18n="tpl.listTitle">风格模板</span> <span class="dim-note" data-i18n="tpl.listNote">（从喜欢的爆款视频里总结出来，出片时选用）</span></h3>
+    <div class="projects" id="templates"></div>
+    <h3 class="section-title" data-i18n="ref.listTitle">参考视频</h3>
+    <label class="drop small" id="refDrop">
+      <input type="file" id="refFileInput" multiple accept="video/*,.mov,.mkv" hidden>
+      <div class="drop-title" data-i18n="ref.drop.title">把喜欢的爆款视频拖到这里，每条生成一个风格模板</div>
+      <div class="drop-sub" data-i18n="ref.drop.sub">用抖音、小红书 App 自带的保存功能存下来的视频。只学结构和节奏，不用它的画面、音乐和原文案</div>
+      <div class="upload-bar hidden" id="refUploadBar"><div></div></div>
+    </label>
+    <div class="projects" id="references"></div>
     <details class="soon">
       <summary class="soon-title" data-i18n="studio.soon">接下来的功能（开发中）</summary>
-      <ol class="soon-steps" start="3">
-        <li data-i18n="studio.step3">风格模板：从老板挑的爆款视频里总结节奏和结构</li>
+      <ol class="soon-steps" start="4">
         <li data-i18n="studio.step4">编排：按模板挑镜头、定时长、写字幕文案</li>
         <li data-i18n="studio.step5">渲染：拼成竖屏成片，交给字幕剪辑做最后的校对和导出</li>
       </ol>
@@ -107,6 +116,41 @@
     <span class="hint" data-i18n="lib.hint">点一下镜头在保留和排除之间切换 · 鼠标停在镜头上播放</span>
   </div>
   <div class="shots" id="shots"></div>
+</main>
+
+<!-- Reference video + its style template (templates.js). Without a reference (deleted), only the template. -->
+<main id="refPage" class="library hidden">
+  <div class="lib-head">
+    <input id="refName" class="lib-name" data-i18n-title="lib.rename" title="点击改名">
+    <span class="hint" id="refSum"></span>
+    <span class="spacer"></span>
+    <button class="btn ghost" id="btnRefDiscard" data-i18n="ref.discard" data-i18n-title="ref.discardTitle" title="只删除视频文件，保留镜头切分、关键帧和分析结果">删除原视频</button>
+    <button class="btn primary" id="btnTplMake" data-i18n="tpl.make" data-i18n-title="tpl.makeTitle" title="大模型先看每个镜头的画面，再把整条视频总结成模板（会产生费用）">生成风格模板</button>
+  </div>
+  <div class="job hidden" id="refJob"><div class="job-bar"><div></div></div><span></span><button class="btn ghost small hidden" id="btnRefStop" data-i18n="und.stop">停止</button></div>
+  <div class="hint" id="refSpent"></div>
+  <div class="ref-cols">
+    <section class="ref-pane">
+      <h4 class="pane-title" data-i18n="ref.shotsTitle">参考视频的镜头</h4>
+      <div id="refSegs"></div>
+    </section>
+    <section class="ref-pane">
+      <h4 class="pane-title"><span data-i18n="tpl.title">风格模板</span> <span class="hint" id="tplWho"></span></h4>
+      <div class="empty" id="tplEmpty"></div>
+      <div class="tpl-form hidden" id="tplForm">
+        <label data-i18n="tpl.name">名称</label><input id="tpName">
+        <label data-i18n="tpl.summary">一句话风格</label><textarea id="tpSummary" rows="2"></textarea>
+        <label data-i18n="tpl.stats">数据</label><div class="hint tpl-stats" id="tpStats"></div>
+        <label data-i18n="tpl.rhythm">节奏</label><textarea id="tpRhythm" rows="2"></textarea>
+        <label data-i18n="tpl.sections">段落</label><div><div id="tpSections"></div><button class="btn ghost small" id="btnSecAdd" data-i18n="tpl.secAdd">添加段落</button></div>
+        <label data-i18n="tpl.captionStyle">字幕样式</label><textarea id="tpCaption" rows="2"></textarea>
+        <label data-i18n="tpl.overlayStyle">花字样式</label><textarea id="tpOverlay" rows="2"></textarea>
+        <label data-i18n="tpl.voiceover">口播</label><textarea id="tpVoice" rows="2"></textarea>
+        <label data-i18n="tpl.tips">要点</label><textarea id="tpTips" rows="4" data-i18n-placeholder="tpl.tipsHint" placeholder="每行一条"></textarea>
+        <span></span><div class="tpl-actions"><button class="btn ghost" id="btnTplDelete" data-i18n="tpl.delete">删除模板</button><button class="btn primary" id="btnTplSave" data-i18n="common.save">保存</button></div>
+      </div>
+    </section>
+  </div>
 </main>
 
 <!-- Editor -->
@@ -316,5 +360,6 @@
 <script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="library.js"></script>
+<script src="templates.js"></script>
 </body>
 </html>
