@@ -6,3 +6,7 @@ modelscope
 jieba
 fastapi
 uvicorn
+scenedetect
+opencv-python-headless
+pillow
+pillow-heif

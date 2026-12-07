@@ -18,7 +18,7 @@ A local tool that adds subtitles to talking-head and vlog short videos. Drop a v
 >
 > The interface is available in English and Chinese. It follows your browser language at first; switch it any time under **⚙ Settings** in the top-right corner.
 >
-> The second home-page entry, **Footage to video** (automatically edit a batch of clips into a short video following a style template), is still in development. For now it only shows the plan and the model configuration status.
+> The second home-page entry, **Footage to video** (automatically edit a batch of clips into a short video following a style template), is in development. Its first part, the [footage library](#footage-library-footage-to-video), works now; automatic editing comes later.
 
 ### Installation
 
@@ -99,6 +99,23 @@ All changes are saved automatically; `Ctrl+Z` undoes.
 | Esc | Clear selection |
 | Ctrl+Z | Undo |
 
+### Footage library (Footage to video)
+
+The first part of **Footage to video** works now: it turns a batch of raw footage into a wall of shots you can browse and sort.
+
+1. On the home page choose **Footage to video**, then drag in all the videos and photos from one shoot (or click to pick several). This creates a footage batch.
+2. The app analyzes each file in the background:
+   - splits videos into shots (fragments under 0.5 s are merged, shots over 15 s are split);
+   - grabs three keyframes per shot;
+   - marks blurry, shaky, dark, overexposed and very short shots as **Excluded**;
+   - recognizes speech (**Recognize speech**, on by default) and shows each shot's words under it.
+
+   Shots appear while the analysis is still running.
+3. Hover over a shot to play it. Click a shot to switch it between **Keep** and **Excluded**; the automatic marks are only suggestions. Hovering also shows why a shot was marked.
+4. Filter by file, status or orientation. Drop more files onto the page (or click **Add footage**) to add them to the batch.
+
+Photos count as one shot each; iPhone HEIC photos are supported.
+
 ### Improving recognition accuracy
 
 Click **Hotwords / corrections** in the top-right corner:
@@ -128,6 +145,7 @@ Common options: `--max-chars 12` (characters per line, default 14), `--style 黄
 ### Where your data lives
 
 - Imported video copies, subtitles and exports are in `workspace\projects\`. Deleting a project on the home page deletes its folder; your original video is untouched.
+- Footage batches (file copies, keyframes, analysis results) are in `workspace\libraries\`. Deleting a batch deletes its folder; your original files are untouched.
 - Personal settings are in `hotwords.txt`, `corrections.txt`, `styles.json` and `config.toml`. They are created from the matching `*.example.*` templates on first run and are listed in `.gitignore`, so they are never committed.
 - `config.toml` holds the address, API key and model names for large language models (Alibaba Cloud Bailian, etc.). Only “Footage to video” uses it; you don't need it for subtitles. Instead of writing the key into the file, you can set the `DASHSCOPE_API_KEY` environment variable. The web page only shows whether a key is set, never the key itself.
 - The app only listens on `127.0.0.1`, so other devices on your network can't reach it.
@@ -143,6 +161,9 @@ FFmpeg is probably missing, or the window was opened before FFmpeg was installed
 **The console says port 8765 is in use**
 The app is already running: just open <http://127.0.0.1:8765>. Or close the earlier console window and start again.
 
+**After updating the code, Footage to video says a Python package is missing**
+New features sometimes need new packages. In the program folder run `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` again, then restart.
+
 **Some phone videos (HEVC / 10-bit) take a moment after import**
 Browsers can't play that format, so the app makes a preview copy. Export still uses the original video, so quality isn't affected.
 
@@ -150,7 +171,7 @@ Browsers can't play that format, so the app makes a preview copy. Export still u
 
 ```
 app.py                 Web backend entry point (FastAPI); only wires things together
-studio/                Backend modules: project storage, recognition, cutting/export, FFmpeg helpers, background jobs, config, web API
+studio/                Backend modules: project storage, recognition, cutting/export, footage library, FFmpeg helpers, background jobs, config, web API
 subtitle.py            Recognition, line breaking, SRT/ASS generation, burning (also usable on its own from the command line)
 web/                   Web front end
 启动字幕工作台.bat      Double-click to start
@@ -176,7 +197,7 @@ requirements.txt       Python dependencies
 >
 > 界面支持中文和英文。第一次打开时跟随浏览器语言，之后可以在右上角 **⚙ 设置** 里随时切换。
 >
-> 首页的另一个入口 **素材成片**（把一批素材按风格模板自动剪成短视频）还在开发中，目前只显示计划和模型配置状态。
+> 首页的另一个入口 **素材成片**（把一批素材按风格模板自动剪成短视频）还在开发中。第一部分 [素材库](#素材库素材成片) 已经可以用了，自动剪辑之后再做。
 
 ### 安装
 
@@ -257,6 +278,23 @@ py -m venv .venv
 | Esc | 取消选择 |
 | Ctrl+Z | 撤销 |
 
+### 素材库（素材成片）
+
+**素材成片**的第一部分已经可以用了：把一批原始素材整理成可以浏览、筛选的镜头墙。
+
+1. 在首页选 **素材成片**，把一次拍摄的视频和照片全部拖进去（或者点击后多选），就新建了一个素材批次。
+2. 程序在后台逐个分析：
+   - 把视频切成镜头（短于 0.5 秒的碎片会合并，长于 15 秒的会切开）；
+   - 每个镜头抽 3 张关键帧；
+   - 把虚焦、抖动、过暗、过曝、太短的镜头标成 **排除**；
+   - 识别口播（**识别口播**，默认打开），每个镜头说的话显示在它下面。
+
+   分析过程中镜头就会陆续出现。
+3. 鼠标停在镜头上会播放这个镜头。点一下在 **保留** 和 **排除** 之间切换，自动标记只是建议。鼠标悬停还能看到被标记的原因。
+4. 可以按素材文件、状态、横竖屏筛选。往页面上继续拖文件（或点 **添加素材**）可以追加到这个批次。
+
+照片每张算一个镜头，支持 iPhone 的 HEIC 格式。
+
 ### 提高识别准确率
 
 点页面右上角的 **热词 / 纠错表**：
@@ -286,6 +324,7 @@ py -m venv .venv
 ### 数据保存在哪
 
 - 导入的视频副本、字幕、导出文件都在 `workspace\projects\`。在首页删除项目会删掉对应的文件夹，你的原视频不受影响。
+- 素材批次（素材副本、关键帧、分析结果）在 `workspace\libraries\`。删除批次会删掉对应的文件夹，你的原文件不受影响。
 - 个人配置在 `hotwords.txt`、`corrections.txt`、`styles.json`、`config.toml`。第一次运行时从同名的 `*.example.*` 模板自动生成，已经写进 `.gitignore`，不会被提交到仓库。
 - `config.toml` 是大模型（阿里云百炼等）的地址、API key 和模型名，只有“素材成片”会用到，只用字幕功能不需要填。key 也可以不写进文件，改用环境变量 `DASHSCOPE_API_KEY`。网页上只显示 key 是否已配置，不会显示 key 本身。
 - 程序只监听本机地址 `127.0.0.1`，同一网络里的其他设备访问不到。
@@ -301,6 +340,9 @@ py -m venv .venv
 **黑色窗口里提示端口 8765 被占用**
 程序已经在运行了，直接在浏览器打开 <http://127.0.0.1:8765> 即可；或者先关掉之前的黑色窗口再启动。
 
+**更新代码后，素材成片提示缺少 Python 包**
+新功能有时需要新的包。在程序文件夹里再运行一次 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`，然后重新启动。
+
 **有些手机拍的视频（HEVC / 10bit）导入后要等一会儿**
 浏览器播放不了这种格式，程序会自动转一份预览用的副本。导出时仍然使用原视频，画质不受影响。
 
@@ -308,7 +350,7 @@ py -m venv .venv
 
 ```
 app.py                 网页后端入口（FastAPI），只负责组装
-studio/                后端各模块：项目存储、识别、剪辑导出、FFmpeg 封装、后台任务、配置读取、网页接口
+studio/                后端各模块：项目存储、识别、剪辑导出、素材库、FFmpeg 封装、后台任务、配置读取、网页接口
 subtitle.py            识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
 web/                   网页前端
 启动字幕工作台.bat      双击启动

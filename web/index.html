@@ -47,19 +47,56 @@
   </section>
 
   <section id="entryStudio" class="hidden">
-    <div class="soon">
-      <div class="soon-title" data-i18n="studio.soon">素材成片正在开发中</div>
-      <ol class="soon-steps">
-        <li data-i18n="studio.step1">素材库：导入一批视频和照片，自动切镜头、抽关键帧、筛掉虚焦和抖动的废片</li>
+    <label class="drop" id="libDrop">
+      <input type="file" id="libFileInput" multiple accept="video/*,image/*,.mov,.mkv,.heic,.heif" hidden>
+      <div class="drop-icon">⬆</div>
+      <div class="drop-title" data-i18n="lib.drop.title">把一次拍摄的视频和照片拖到这里，新建素材批次</div>
+      <div class="drop-sub" data-i18n="lib.drop.sub">可以一次选多个文件。程序会自动切镜头、抽关键帧，并标出虚焦、抖动、过暗的镜头</div>
+    </label>
+    <h3 class="section-title" data-i18n="lib.batches">素材批次</h3>
+    <div class="projects" id="libraries"></div>
+    <details class="soon">
+      <summary class="soon-title" data-i18n="studio.soon">接下来的功能（开发中）</summary>
+      <ol class="soon-steps" start="2">
         <li data-i18n="studio.step2">镜头理解：千问看图，给每个镜头打标签</li>
         <li data-i18n="studio.step3">风格模板：从老板挑的爆款视频里总结节奏和结构</li>
         <li data-i18n="studio.step4">编排：按模板挑镜头、定时长、写字幕文案</li>
         <li data-i18n="studio.step5">渲染：拼成竖屏成片，交给字幕剪辑做最后的校对和导出</li>
       </ol>
-    </div>
+    </details>
     <h3 class="section-title"><span data-i18n="studio.llm">大模型配置</span> <span class="dim-note" data-i18n="studio.llmNote">（在程序文件夹的 config.toml 里修改）</span></h3>
     <div class="llm-list" id="llmList"></div>
   </section>
+</main>
+
+<!-- Footage library: one batch of videos and photos, shown as a wall of shots -->
+<main id="library" class="library hidden">
+  <div class="lib-head">
+    <input id="libName" class="lib-name" data-i18n-title="lib.rename" title="点击改名">
+    <span class="hint" id="libSum"></span>
+    <span class="spacer"></span>
+    <label class="inline" data-i18n-title="lib.asrTitle" title="用语音识别模型识别每段视频里说的话，分到各个镜头"><input type="checkbox" id="libAsr"> <span data-i18n="lib.asr">识别口播</span></label>
+    <button class="btn primary" id="btnLibAdd" data-i18n="lib.add">添加素材</button>
+    <input type="file" id="libAddInput" multiple accept="video/*,image/*,.mov,.mkv,.heic,.heif" hidden>
+  </div>
+  <div class="job hidden" id="libJob"><div class="job-bar"><div></div></div><span></span></div>
+  <div class="lib-sources" id="libSources"></div>
+  <div class="lib-filters">
+    <select id="fSource"></select>
+    <select id="fStatus">
+      <option value="" data-i18n="lib.f.allStatus">全部状态</option>
+      <option value="keep" data-i18n="lib.f.keep">保留的</option>
+      <option value="exclude" data-i18n="lib.f.exclude">排除的</option>
+    </select>
+    <select id="fOrient">
+      <option value="" data-i18n="lib.f.allOrient">横屏和竖屏</option>
+      <option value="vertical" data-i18n="lib.f.vertical">竖屏</option>
+      <option value="horizontal" data-i18n="lib.f.horizontal">横屏</option>
+      <option value="square" data-i18n="lib.f.square">方形</option>
+    </select>
+    <span class="hint" data-i18n="lib.hint">点一下镜头在保留和排除之间切换 · 鼠标停在镜头上播放</span>
+  </div>
+  <div class="shots" id="shots"></div>
 </main>
 
 <!-- Editor -->
@@ -239,5 +276,6 @@
 <div class="toast hidden" id="toast"></div>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
+<script src="library.js"></script>
 </body>
 </html>
