@@ -24,6 +24,11 @@ api_key_env = "DASHSCOPE_API_KEY"   # or leave api_key empty and set this enviro
 [models.vision]                     # vision: shot understanding, reference-video frame analysis
 provider = "bailian"
 model = "qwen3-vl-plus"
+concurrency = 4                     # requests at the same time; lower it if the provider reports rate limits
+# price_in = 1.0                    # yuan per million input tokens, from the Bailian console (enables the cost display)
+# price_out = 10.0                  # yuan per million output tokens
+# timeout = 90                      # seconds per request
+# extra = { enable_thinking = false }   # extra fields sent with every request, as the provider documents them
 
 [models.text]                       # text: style templates, edit lists, captions
 provider = "bailian"

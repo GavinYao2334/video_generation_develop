@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = ROOT / "workspace"
 HOST, PORT = "127.0.0.1", 8765
 
-CONFIG_FILE = ROOT / "config.toml"
+# STUDIO_CONFIG points at another config file (tests use it to talk to a fake model server)
+CONFIG_FILE = Path(os.environ.get("STUDIO_CONFIG") or ROOT / "config.toml")
 CONFIG_EXAMPLE = ROOT / "config.example.toml"
 
 
@@ -46,7 +47,9 @@ def _key(prov: dict) -> str:
 
 
 def model_config(role: str) -> dict:
-    """Full call parameters for a role (vision / text): provider, model, base_url, api_key."""
+    """Full call parameters for a role (vision / text): provider, model, base_url, api_key, plus the optional
+    tuning keys of [models.<role>]: concurrency, timeout, price_in / price_out (yuan per million tokens)
+    and extra (sent as-is with each request, e.g. {enable_thinking = false})."""
     cfg = load_config()
     m = cfg.get("models", {}).get(role)
     if not m or not m.get("provider") or not m.get("model"):
@@ -58,7 +61,9 @@ def model_config(role: str) -> dict:
     if not key:
         raise ConfigError("config.noKey", provider=m["provider"])
     return {"role": role, "provider": m["provider"], "model": m["model"],
-            "base_url": prov["base_url"], "api_key": key}
+            "base_url": prov["base_url"], "api_key": key,
+            "concurrency": max(1, int(m.get("concurrency", 4))), "timeout": float(m.get("timeout", 90)),
+            "price_in": m.get("price_in"), "price_out": m.get("price_out"), "extra": dict(m.get("extra") or {})}
 
 
 def llm_status(lang: str = DEFAULT) -> dict:
@@ -73,5 +78,6 @@ def llm_status(lang: str = DEFAULT) -> dict:
     for role, m in cfg.get("models", {}).items():
         key = _key(provs.get(m.get("provider"), {}))
         out[role] = {"provider": m.get("provider"), "model": m.get("model"),
-                     "key_set": bool(key), "key_tail": key[-4:] if len(key) >= 12 else None}
+                     "key_set": bool(key), "key_tail": key[-4:] if len(key) >= 12 else None,
+                     "price_in": m.get("price_in"), "price_out": m.get("price_out")}
     return {"error": None, "models": out}

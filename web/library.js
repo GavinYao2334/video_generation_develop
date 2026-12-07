@@ -37,6 +37,7 @@ async function loadLibraries() {
     if (l.videos) parts.push(tr("lib.videos", { n: l.videos }));
     if (l.photos) parts.push(tr("lib.photos", { n: l.photos }));
     parts.push(l.job ? tr("lib.analyzing") : tr("lib.shots", { n: l.shots }));
+    if (l.tagged && !l.job) parts.push(tr("lib.sumTagged", { tagged: l.tagged }));
     parts.push(new Date(l.created * 1000).toLocaleString());
     $(".proj-meta", el).textContent = parts.join(" · ");
     $(".proj-del", el).title = tr("lib.delete");
@@ -84,11 +85,10 @@ async function openLibrary(lid) {
   $("#library").classList.remove("hidden");
   $("#projName").textContent = "";
   history.replaceState(null, "", "#lib/" + lid);
-  $("#fSource").value = "";
-  $("#fStatus").value = "";
-  $("#fOrient").value = "";
+  for (const id of ["fSource", "fStatus", "fOrient", "fText", "fUse"]) $("#" + id).value = "";
   renderLibrary();
-  if (data.job) followAnalysis(data.job);
+  if (data.understand_job) followAnalysis(data.understand_job, true);
+  else if (data.job) followAnalysis(data.job);
   // Files left unanalyzed (e.g. the program was closed halfway): carry on
   else if (data.sources.some((s) => s.status === "new" || (s.asr === "pending" && data.asr !== false))) startAnalysis();
 }
@@ -118,11 +118,22 @@ function renderLibrary() {
   const d = lib.data;
   if (document.activeElement !== $("#libName")) $("#libName").value = d.name;
   $("#libAsr").checked = d.asr !== false;
-  const keep = d.shots.filter((s) => s.status === "keep").length;
-  $("#libSum").textContent = d.shots.length
-    ? tr("lib.sum", { n: d.shots.length, keep, exclude: d.shots.length - keep }) : "";
+  renderSum();
+  const u = d.usage;
+  $("#libSpent").textContent = !u || !u.calls ? ""
+    : u.cost != null ? tr("lib.spentCost", { tokens: (u.prompt + u.completion).toLocaleString("en"), cost: u.cost.toFixed(2) })
+      : tr("lib.spent", { tokens: (u.prompt + u.completion).toLocaleString("en") });
   renderSources();
   renderShots();
+}
+
+function renderSum() {
+  const d = lib.data, n = d.shots.length;
+  const keep = d.shots.filter((s) => s.status === "keep").length;
+  const tagged = d.shots.filter((s) => s.tags).length;
+  let txt = n ? tr("lib.sum", { n, keep, exclude: n - keep }) : "";
+  if (tagged) txt += " · " + tr("lib.sumTagged", { tagged });
+  $("#libSum").textContent = txt;
 }
 
 function renderSources() {
@@ -163,9 +174,21 @@ function renderSources() {
   sel.value = d.sources.some((s) => s.id === cur) ? cur : "";
 }
 
+/** Everything searchable about a shot: description, tags (also their translated names) and speech. */
+function shotSearchText(s) {
+  const t = s.tags || {};
+  return [t.content, t.scene, ...(t.subjects || []), ...(t.mood || []), t.text_in_frame, t.note,
+    t.shot_size && tr(`size.${t.shot_size}`), t.camera && tr(`cam.${t.camera}`),
+    ...(t.use_for || []).map((u) => tr(`use.${u}`)), s.transcript].filter(Boolean).join(" ").toLowerCase();
+}
+
 function shotFilter() {
   const src = $("#fSource").value, st = $("#fStatus").value, or = $("#fOrient").value;
-  return (s) => (!src || s.source === src) && (!st || s.status === st) && (!or || s.orientation === or);
+  const use = $("#fUse").value;
+  const words = $("#fText").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return (s) => (!src || s.source === src) && (!st || s.status === st) && (!or || s.orientation === or)
+    && (!use || (s.tags && s.tags.use_for.includes(use)))
+    && (!words.length || words.every((w) => shotSearchText(s).includes(w)));
 }
 
 const kfUrl = (k) => `/api/libraries/${lib.data.id}/kf/${k.split("/").pop()}`;
@@ -174,8 +197,8 @@ const fmtSec = (s) => (s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}:${St
 function renderShots() {
   const d = lib.data;
   const shots = d.shots.filter(shotFilter());
-  const sig = JSON.stringify([$("#fSource").value, $("#fStatus").value, $("#fOrient").value,
-    shots.map((s) => [s.id, s.status, s.transcript])]);
+  const sig = JSON.stringify([$("#fSource").value, $("#fStatus").value, $("#fOrient").value, $("#fUse").value,
+    $("#fText").value, shots.map((s) => [s.id, s.status, s.transcript, s.tags, s.tags_error])]);
   if (sig === lib.shotsSig) return;
   lib.shotsSig = sig;
   stopHover();
@@ -194,9 +217,10 @@ function renderShots() {
 function shotCard(s, srcName) {
   const el = document.createElement("div");
   el.className = "shot" + (s.status === "exclude" ? " excluded" : "");
-  el.innerHTML = `<div class="shot-media"><img loading="lazy" alt=""><span class="shot-dur"></span><span class="shot-flags"></span></div>
+  el.innerHTML = `<div class="shot-media"><img loading="lazy" alt=""><span class="shot-dur"></span><span class="shot-flags"></span>
+      <button class="shot-edit">✎</button></div>
     <div class="shot-info"><span class="shot-src"></span><span class="shot-state"></span></div>
-    <div class="shot-text"></div>`;
+    <div class="shot-text"></div><div class="shot-tags"></div>`;
   const kf = s.keyframes[Math.min(1, s.keyframes.length - 1)];
   $("img", el).src = kfUrl(kf);
   $(".shot-dur", el).textContent = s.type === "photo" ? tr("lib.photo") : fmtSec(s.duration);
@@ -210,14 +234,37 @@ function shotCard(s, srcName) {
   const state = $(".shot-state", el);
   state.textContent = s.status === "keep" ? tr("lib.keep") : tr("lib.exclude");
   state.classList.add(s.status);
-  $(".shot-text", el).textContent = s.transcript || "";
+  // With tags: the description, plus chips for what the shot is good for, its size and scene. Without: the speech.
+  const t = s.tags;
+  const text = $(".shot-text", el);
+  if (t) {
+    text.textContent = t.content;
+    const chips = [...t.use_for.map((u) => [tr(`use.${u}`), "use"]), [tr(`size.${t.shot_size}`), ""],
+      ...(t.scene ? [[t.scene, ""]] : [])];
+    for (const [label, cls] of chips) {
+      const c = document.createElement("span");
+      c.className = "tag " + cls;
+      c.textContent = label;
+      $(".shot-tags", el).appendChild(c);
+    }
+  } else if (s.tags_error) {
+    text.textContent = tr("und.failedShort");
+    text.classList.add("err");
+  } else {
+    text.textContent = s.transcript || "";
+  }
   const m = s.metrics;
   const lines = [s.type === "photo"
     ? tr("lib.metricsPhoto", { sharp: m.sharpness, bright: m.brightness })
     : tr("lib.metrics", { sharp: m.sharpness, shake: m.shake, bright: m.brightness })];
   if (s.flags.length) lines.push(tr("lib.suggest", { flags: s.flags.map((f) => tr(`flag.${f}`)).join(", ") }));
+  if (t && s.transcript) lines.push(`${tr("shot.speech")}: ${s.transcript}`);
+  if (s.tags_error) lines.push(tr("und.failed", { error: s.tags_error }));
   el.title = lines.join("\n");
 
+  const edit = $(".shot-edit", el);
+  edit.title = tr("shot.edit");
+  edit.onclick = (e) => { e.stopPropagation(); openShot(s.id); };
   el.onclick = () => toggleShot(s, el);
   if (s.type === "video") {
     el.onmouseenter = () => startHover(el, s);
@@ -238,8 +285,7 @@ async function toggleShot(s, el) {
   const st = $(".shot-state", el);
   st.textContent = status === "keep" ? tr("lib.keep") : tr("lib.exclude");
   st.className = "shot-state " + status;
-  const keep = lib.data.shots.filter((x) => x.status === "keep").length;
-  $("#libSum").textContent = tr("lib.sum", { n: lib.data.shots.length, keep, exclude: lib.data.shots.length - keep });
+  renderSum();
   // If a status filter is on, the shot no longer belongs on the wall; redraw on the next change
   lib.shotsSig = "";
   if ($("#fStatus").value) renderShots();
@@ -322,17 +368,23 @@ async function startAnalysis() {
   }
 }
 
-async function followAnalysis(jid) {
+/** Follow a running job (file analysis, or shot understanding when understand is true) until it ends. */
+async function followAnalysis(jid, understand = false) {
   const lid = lib.data.id;
   clearInterval(lib.refresh);
-  // Shots appear on the wall while the job is still running
+  // Shots (and their tags) appear on the wall while the job is still running
   lib.refresh = setInterval(() => { reloadLibrary().catch(() => {}); }, 2000);
+  $("#btnUndStop").classList.toggle("hidden", !understand);
+  $("#btnUndStop").disabled = false;
+  $("#btnUnderstand").disabled = understand;
   try {
     const done = await watchJob(jid, $("#libJob"));
     if (lib.data && lib.data.id === lid) toast(done.message);
   } catch (e) {
     toast(e.message, true);
   } finally {
+    $("#btnUndStop").classList.add("hidden");
+    $("#btnUnderstand").disabled = false;
     if (lib.data && lib.data.id === lid) {
       clearInterval(lib.refresh);
       lib.refresh = null;
@@ -341,6 +393,104 @@ async function followAnalysis(jid) {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Shot understanding (the vision model writes a description and tags per shot; costs money)
+// ---------------------------------------------------------------------------
+async function startUnderstanding(shots = null) {
+  if (!lib.data) return;
+  try {
+    if (!shots) {
+      // Show what it will cost before spending anything
+      const est = await api(`/api/libraries/${lib.data.id}/understand/estimate`);
+      if (!est.shots) return toast(tr("und.nothing"));
+      const lines = [tr("und.confirm", { n: est.shots, model: est.model })];
+      if (est.cached) lines.push(tr("und.cached", { n: est.cached }));
+      const tokens = (est.prompt + est.completion).toLocaleString("en");
+      lines.push(est.cost != null ? tr("und.estCost", { tokens, cost: est.cost.toFixed(2) }) : tr("und.estTokens", { tokens }));
+      if (!confirm(lines.join("\n"))) return;
+    }
+    const job = await api(`/api/libraries/${lib.data.id}/understand`, { json: shots ? { shots } : {} });
+    await followAnalysis(job.id, true);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+$("#btnUnderstand").onclick = () => startUnderstanding();
+$("#btnUndStop").onclick = async () => {
+  $("#btnUndStop").disabled = true;
+  await api(`/api/libraries/${lib.data.id}/understand/stop`, { method: "POST" });
+};
+
+// ---------------------------------------------------------------------------
+// Shot details: keyframes, speech and the tags, editable by hand
+// ---------------------------------------------------------------------------
+const SIZES = ["closeup", "close", "medium", "full", "wide"];
+const CAMERAS = ["static", "pan", "tilt", "push", "pull", "follow", "handheld", "aerial", "other"];
+const USES = ["opening", "selling_point", "atmosphere", "transition", "ending"];
+const splitList = (v) => v.split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
+let shotOpen = null;   // id of the shot shown in the dialog
+
+function openShot(sid) {
+  const s = lib.data.shots.find((x) => x.id === sid);
+  if (!s) return;
+  shotOpen = sid;
+  stopHover();
+  const kfs = $("#shotKfs");
+  kfs.innerHTML = "";
+  for (const k of s.keyframes) {
+    const img = document.createElement("img");
+    img.src = kfUrl(k);
+    kfs.appendChild(img);
+  }
+  $("#shotSpeech").textContent = s.transcript ? `${tr("shot.speech")}: ${s.transcript}` : tr("shot.noSpeech");
+  $("#shotWho").textContent = !s.tags ? tr("shot.noTags")
+    : s.tags_by === "manual" ? tr("shot.byManual") : tr("shot.byModel", { model: s.tags_model || "" });
+  const t = s.tags || {};
+  $("#tgContent").value = t.content || "";
+  $("#tgScene").value = t.scene || "";
+  $("#tgSubjects").value = (t.subjects || []).join(", ");
+  $("#tgMood").value = (t.mood || []).join(", ");
+  $("#tgSize").innerHTML = SIZES.map((x) => `<option value="${x}">${tr(`size.${x}`)}</option>`).join("");
+  $("#tgSize").value = t.shot_size || "medium";
+  $("#tgCamera").innerHTML = CAMERAS.map((x) => `<option value="${x}">${tr(`cam.${x}`)}</option>`).join("");
+  $("#tgCamera").value = t.camera || "static";
+  $("#tgUse").innerHTML = USES.map((x) =>
+    `<label class="inline"><input type="checkbox" value="${x}"> <span>${tr(`use.${x}`)}</span></label>`).join("");
+  $$("input", $("#tgUse")).forEach((c) => { c.checked = (t.use_for || []).includes(c.value); });
+  $("#tgAppeal").value = String(t.appeal || 3);
+  $("#tgText").value = t.text_in_frame || "";
+  $("#tgNote").value = t.note || "";
+  $("#tgFace").checked = !!t.has_face;
+  $("#tgPlate").checked = !!t.has_plate;
+  $("#shotModal").classList.remove("hidden");
+}
+
+$("#btnShotSave").onclick = async () => {
+  const tags = {
+    content: $("#tgContent").value.trim(), scene: $("#tgScene").value.trim(),
+    subjects: splitList($("#tgSubjects").value), mood: splitList($("#tgMood").value),
+    shot_size: $("#tgSize").value, camera: $("#tgCamera").value,
+    use_for: $$("input:checked", $("#tgUse")).map((c) => c.value), appeal: +$("#tgAppeal").value,
+    text_in_frame: $("#tgText").value.trim(), note: $("#tgNote").value.trim(),
+    has_face: $("#tgFace").checked, has_plate: $("#tgPlate").checked,
+  };
+  if (!tags.content) return toast(tr("shot.needContent"), true);
+  try {
+    await api(`/api/libraries/${lib.data.id}/shots/${shotOpen}`, { method: "PUT", json: { tags } });
+  } catch (e) {
+    return toast(e.message, true);
+  }
+  $("#shotModal").classList.add("hidden");
+  toast(tr("toast.saved"));
+  reloadLibrary();
+};
+$("#btnShotRedo").onclick = () => {
+  if (!confirm(tr("shot.redoConfirm"))) return;
+  $("#shotModal").classList.add("hidden");
+  startUnderstanding([shotOpen]);
+};
 
 // ---------------------------------------------------------------------------
 // Controls
@@ -365,7 +515,8 @@ $("#libAsr").onchange = async (e) => {
   if (e.target.checked && lib.data.sources.some((s) => s.asr === "pending") && !lib.refresh) startAnalysis();
   else renderSources();
 };
-["fSource", "fStatus", "fOrient"].forEach((id) => { $("#" + id).onchange = renderShots; });
+["fSource", "fStatus", "fOrient", "fUse"].forEach((id) => { $("#" + id).onchange = renderShots; });
+$("#fText").oninput = renderShots;
 
 // Drag and drop: onto the "Footage to video" home entry = new batch; onto an open batch = add to it
 const libHomeActive = () => !$("#home").classList.contains("hidden") && !$("#entryStudio").classList.contains("hidden");

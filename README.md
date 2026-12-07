@@ -116,6 +116,19 @@ The first part of **Footage to video** works now: it turns a batch of raw footag
 
 Photos count as one shot each; iPhone HEIC photos are supported.
 
+#### Shot understanding (needs an API key, costs money)
+
+**Understand shots** sends each kept shot's keyframes and speech to a vision model (Alibaba Cloud Bailian `qwen3-vl-plus` by default). It writes a short description and tags: scene, subjects, shot size, camera movement, mood, what the shot is good for (opening, selling point, atmosphere, transition, ending), an appeal score, and whether faces, license plates or text are visible.
+
+1. Create an API key in the Bailian console and put it in `config.toml` under `[providers.bailian]` as `api_key` (or set the `DASHSCOPE_API_KEY` environment variable).
+2. Optional: add the model's prices from the Bailian console to `[models.vision]` as `price_in` / `price_out` (yuan per million tokens), so the app can show costs. Without them it shows tokens only.
+3. Click **Understand shots**. The app first shows how many shots it will send and roughly how many tokens (and yuan) that is; nothing is sent until you confirm. Progress shows the tokens used so far, and **Stop** ends the run.
+
+- Only kept shots without tags are sent; excluded shots cost nothing.
+- Results are cached: a shot that was already analyzed (even in another batch) is not sent again.
+- Click ✎ on a shot to see its keyframes and edit the tags by hand. Hand edits are never overwritten by later runs; **Understand this shot again** asks the model again for just that shot.
+- Use the search box (descriptions, tags, speech) and the **Any use** filter to find shots.
+
 ### Improving recognition accuracy
 
 Click **Hotwords / corrections** in the top-right corner:
@@ -148,6 +161,7 @@ Common options: `--max-chars 12` (characters per line, default 14), `--style 黄
 - Footage batches (file copies, keyframes, analysis results) are in `workspace\libraries\`. Deleting a batch deletes its folder; your original files are untouched.
 - Personal settings are in `hotwords.txt`, `corrections.txt`, `styles.json` and `config.toml`. They are created from the matching `*.example.*` templates on first run and are listed in `.gitignore`, so they are never committed.
 - `config.toml` holds the address, API key and model names for large language models (Alibaba Cloud Bailian, etc.). Only “Footage to video” uses it; you don't need it for subtitles. Instead of writing the key into the file, you can set the `DASHSCOPE_API_KEY` environment variable. The web page only shows whether a key is set, never the key itself.
+- Shot-understanding results are cached in `workspace\cache\understand\`. Deleting that folder only means shots are sent to the model again next time.
 - The app only listens on `127.0.0.1`, so other devices on your network can't reach it.
 
 ### FAQ
@@ -295,6 +309,19 @@ py -m venv .venv
 
 照片每张算一个镜头，支持 iPhone 的 HEIC 格式。
 
+#### 镜头理解（需要 API key，会产生费用）
+
+**镜头理解** 把每个保留镜头的关键帧和口播发给看图模型（默认是阿里云百炼的 `qwen3-vl-plus`）。模型会写一句描述，并给出标签：场景、主体、景别、运镜、氛围、适合放在哪（开头、卖点、氛围、过渡、结尾）、吸引力打分，以及画面里有没有人脸、车牌、文字。
+
+1. 在百炼控制台创建 API key，填进 `config.toml` 的 `[providers.bailian]` 下的 `api_key`（或者设置环境变量 `DASHSCOPE_API_KEY`）。
+2. 可选：在 `[models.vision]` 里填上百炼控制台显示的价格 `price_in` / `price_out`（元 / 百万 tokens），程序就能显示花费；不填只显示 token 数。
+3. 点 **镜头理解**。程序先告诉你要发送几个镜头、大约多少 tokens（和多少钱），确认后才开始。进度条上显示已经用了多少，点 **停止** 可以随时停下。
+
+- 只发送保留的、还没有标签的镜头，排除掉的镜头不花钱。
+- 结果会缓存：分析过的镜头（哪怕在另一个批次里）不会再发一次。
+- 点镜头右上角的 ✎ 可以看关键帧、手动改标签。手动改过的标签不会被之后的批量理解覆盖；**重新理解这个镜头** 只对这一个镜头重新问模型。
+- 用搜索框（描述、标签、口播）和 **全部用途** 筛选找镜头。
+
 ### 提高识别准确率
 
 点页面右上角的 **热词 / 纠错表**：
@@ -327,6 +354,7 @@ py -m venv .venv
 - 素材批次（素材副本、关键帧、分析结果）在 `workspace\libraries\`。删除批次会删掉对应的文件夹，你的原文件不受影响。
 - 个人配置在 `hotwords.txt`、`corrections.txt`、`styles.json`、`config.toml`。第一次运行时从同名的 `*.example.*` 模板自动生成，已经写进 `.gitignore`，不会被提交到仓库。
 - `config.toml` 是大模型（阿里云百炼等）的地址、API key 和模型名，只有“素材成片”会用到，只用字幕功能不需要填。key 也可以不写进文件，改用环境变量 `DASHSCOPE_API_KEY`。网页上只显示 key 是否已配置，不会显示 key 本身。
+- 镜头理解的结果缓存在 `workspace\cache\understand\`。删掉这个文件夹只是下次要重新发给模型。
 - 程序只监听本机地址 `127.0.0.1`，同一网络里的其他设备访问不到。
 
 ### 常见问题

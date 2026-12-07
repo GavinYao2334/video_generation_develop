@@ -120,7 +120,8 @@ def list_libraries() -> list[dict]:
         out.append({"id": lib["id"], "name": lib["name"], "created": lib["created"],
                     "videos": sum(s["type"] == "video" for s in lib["sources"]),
                     "photos": sum(s["type"] == "photo" for s in lib["sources"]),
-                    "shots": len(lib["shots"]), "job": running_job(lib["id"])})
+                    "shots": len(lib["shots"]), "tagged": sum(bool(s.get("tags")) for s in lib["shots"]),
+                    "job": running_job(lib["id"]) or running_job(lib["id"], "understand")})
     return out
 
 
@@ -138,14 +139,19 @@ def create_library(name: str) -> dict:
 
 def delete_library(lid: str) -> None:
     d = ldir(lid)
-    if running_job(lid):
+    if busy(lid):
         raise AppError("library.busy", status=409)
     shutil.rmtree(d)
 
 
-def running_job(lid: str) -> str | None:
+def running_job(lid: str, kind: str = "library") -> str | None:
+    """Id of the batch's running job of this kind: "library" (file analysis) or "understand" (shot tags)."""
     return next((j["id"] for j in JOBS.values()
-                 if j["kind"] == "library" and j["project"] == lid and j["status"] == "running"), None)
+                 if j["kind"] == kind and j["project"] == lid and j["status"] == "running"), None)
+
+
+def busy(lid: str) -> bool:
+    return bool(running_job(lid) or running_job(lid, "understand"))
 
 
 # ---------------------------------------------------------------------------
@@ -191,7 +197,7 @@ def photo_meta(f: Path) -> dict:
 
 def remove_source(lid: str, sid: str) -> None:
     d = ldir(lid)
-    if running_job(lid):
+    if busy(lid):
         raise AppError("library.busy", status=409)
 
     def rm(lib):

@@ -57,8 +57,7 @@
     <div class="projects" id="libraries"></div>
     <details class="soon">
       <summary class="soon-title" data-i18n="studio.soon">接下来的功能（开发中）</summary>
-      <ol class="soon-steps" start="2">
-        <li data-i18n="studio.step2">镜头理解：千问看图，给每个镜头打标签</li>
+      <ol class="soon-steps" start="3">
         <li data-i18n="studio.step3">风格模板：从老板挑的爆款视频里总结节奏和结构</li>
         <li data-i18n="studio.step4">编排：按模板挑镜头、定时长、写字幕文案</li>
         <li data-i18n="studio.step5">渲染：拼成竖屏成片，交给字幕剪辑做最后的校对和导出</li>
@@ -76,10 +75,12 @@
     <span class="hint" id="libSum"></span>
     <span class="spacer"></span>
     <label class="inline" data-i18n-title="lib.asrTitle" title="用语音识别模型识别每段视频里说的话，分到各个镜头"><input type="checkbox" id="libAsr"> <span data-i18n="lib.asr">识别口播</span></label>
+    <button class="btn" id="btnUnderstand" data-i18n="und.btn" data-i18n-title="und.btnTitle" title="让大模型看每个保留镜头的关键帧，写描述、打标签（会产生费用）">镜头理解</button>
     <button class="btn primary" id="btnLibAdd" data-i18n="lib.add">添加素材</button>
     <input type="file" id="libAddInput" multiple accept="video/*,image/*,.mov,.mkv,.heic,.heif" hidden>
   </div>
-  <div class="job hidden" id="libJob"><div class="job-bar"><div></div></div><span></span></div>
+  <div class="job hidden" id="libJob"><div class="job-bar"><div></div></div><span></span><button class="btn ghost small hidden" id="btnUndStop" data-i18n="und.stop">停止</button></div>
+  <div class="hint" id="libSpent"></div>
   <div class="lib-sources" id="libSources"></div>
   <div class="lib-filters">
     <select id="fSource"></select>
@@ -87,6 +88,15 @@
       <option value="" data-i18n="lib.f.allStatus">全部状态</option>
       <option value="keep" data-i18n="lib.f.keep">保留的</option>
       <option value="exclude" data-i18n="lib.f.exclude">排除的</option>
+    </select>
+    <input type="search" id="fText" class="lib-search" data-i18n-placeholder="lib.f.search" placeholder="搜索描述、标签、口播">
+    <select id="fUse">
+      <option value="" data-i18n="lib.f.allUse">全部用途</option>
+      <option value="opening" data-i18n="use.opening">开头</option>
+      <option value="selling_point" data-i18n="use.selling_point">卖点</option>
+      <option value="atmosphere" data-i18n="use.atmosphere">氛围</option>
+      <option value="transition" data-i18n="use.transition">过渡</option>
+      <option value="ending" data-i18n="use.ending">结尾</option>
     </select>
     <select id="fOrient">
       <option value="" data-i18n="lib.f.allOrient">横屏和竖屏</option>
@@ -249,6 +259,35 @@
   <div class="modal-box wide">
     <div class="modal-head"><span data-i18n="exact.title">精确预览（与导出完全一致）</span><button class="btn icon" data-close>✕</button></div>
     <div class="exact-wrap"><img id="exactImg" alt=""><div class="spinner" id="exactSpin"></div></div>
+  </div>
+</div>
+
+<!-- Shot details: keyframes, speech, editable tags (library.js) -->
+<div class="modal hidden" id="shotModal">
+  <div class="modal-box wide">
+    <div class="modal-head"><span data-i18n="shot.edit">编辑镜头</span> <span class="hint" id="shotWho"></span><button class="btn icon" data-close>✕</button></div>
+    <div class="shot-kfs" id="shotKfs"></div>
+    <p class="note" id="shotSpeech"></p>
+    <div class="shot-form">
+      <label data-i18n="shot.content">画面描述</label><textarea id="tgContent" rows="2"></textarea>
+      <label data-i18n="shot.scene">场景</label><input id="tgScene">
+      <label data-i18n="shot.subjects">主体</label><input id="tgSubjects" data-i18n-placeholder="shot.listHint" placeholder="多个用逗号分开">
+      <label data-i18n="shot.mood">氛围</label><input id="tgMood" data-i18n-placeholder="shot.listHint" placeholder="多个用逗号分开">
+      <label data-i18n="shot.size">景别</label><select id="tgSize"></select>
+      <label data-i18n="shot.camera">运镜</label><select id="tgCamera"></select>
+      <label data-i18n="shot.useFor">适合放在</label><div class="checks" id="tgUse"></div>
+      <label data-i18n="shot.appeal">吸引力</label><select id="tgAppeal"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+      <label data-i18n="shot.textInFrame">画面文字</label><input id="tgText">
+      <label data-i18n="shot.note">备注</label><input id="tgNote">
+      <span></span><div class="checks">
+        <label class="inline"><input type="checkbox" id="tgFace"> <span data-i18n="shot.hasFace">有清晰人脸</span></label>
+        <label class="inline"><input type="checkbox" id="tgPlate"> <span data-i18n="shot.hasPlate">有清晰车牌</span></label>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="btnShotRedo" data-i18n="shot.redo">重新理解这个镜头</button>
+      <button class="btn primary" id="btnShotSave" data-i18n="common.save">保存</button>
+    </div>
   </div>
 </div>
 

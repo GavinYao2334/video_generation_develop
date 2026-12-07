@@ -10,3 +10,4 @@ scenedetect
 opencv-python-headless
 pillow
 pillow-heif
+openai

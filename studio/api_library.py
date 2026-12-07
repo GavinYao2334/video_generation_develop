@@ -1,4 +1,4 @@
-"""Web API for the footage library (/api/libraries/...)."""
+"""Web API for the footage library (/api/libraries/...), including shot understanding."""
 from __future__ import annotations
 
 import re
@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
 from . import library as L
+from . import understand as U
 from .i18n import AppError, req_lang, t
 from .jobs import JOBS, new_job, run_job
 
@@ -32,6 +33,7 @@ async def api_library_new(request: Request):
 def api_library(lid: str):
     lib = L.load_library(lid)
     lib["job"] = L.running_job(lid)
+    lib["understand_job"] = L.running_job(lid, "understand")
     return lib
 
 
@@ -89,9 +91,46 @@ def api_library_analyze(lid: str, request: Request):
 
 @router.put("/api/libraries/{lid}/shots/{shot}")
 async def api_shot_save(lid: str, shot: str, request: Request):
+    """{status: keep|exclude} and/or {tags: {...}} (tags edited by hand)."""
     body = await request.json()
     L.ldir(lid)
-    L.set_shot_status(lid, shot, str(body.get("status")))
+    out = {"ok": True}
+    if "status" in body:
+        L.set_shot_status(lid, shot, str(body["status"]))
+    if "tags" in body:
+        out["tags"] = U.edit_tags(lid, shot, body["tags"])
+    return out
+
+
+@router.get("/api/libraries/{lid}/understand/estimate")
+def api_understand_estimate(lid: str, request: Request):
+    """How many shots a run would look at and roughly what it costs. Fails early if no model/key is configured."""
+    return U.estimate(lid, req_lang(request))
+
+
+@router.post("/api/libraries/{lid}/understand")
+async def api_understand(lid: str, request: Request):
+    """Tag kept shots that have no tags yet, or the shots listed in {shots: [...]} (asked again on purpose)."""
+    body = await request.json() if await request.body() else {}
+    L.ldir(lid)
+    jid = L.running_job(lid, "understand")
+    if jid:
+        return JOBS[jid]
+    if L.running_job(lid):
+        raise AppError("und.waitAnalysis", status=409)
+    cfg = U.vision_config()   # raises a clear error now if the model or key isn't configured
+    shots = [str(x) for x in body.get("shots") or []] or None
+    job = new_job("understand", lid, req_lang(request))
+    U.STOPS[job["id"]] = U.threading.Event()
+    run_job(job, U.task_understand, lid, shots, cfg)
+    return job
+
+
+@router.post("/api/libraries/{lid}/understand/stop")
+def api_understand_stop(lid: str):
+    jid = L.running_job(lid, "understand")
+    if jid:
+        U.stop_job(jid)
     return {"ok": True}
 
 
