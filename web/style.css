@@ -309,6 +309,8 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 }
 .src-chip button:hover { color: var(--danger); background: var(--panel-2); }
 .lib-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sound-toggle.on { color: var(--accent); border-color: var(--accent); }
+.pane-title .sound-toggle { margin-left: 8px; font-weight: 400; height: 24px; font-size: 12px; }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
 .shots .empty { grid-column: 1 / -1; }
 .shot {

@@ -314,20 +314,39 @@ async function toggleShot(s, el) {
 }
 
 // ---------------------------------------------------------------------------
-// Hover playback: one muted <video> at a time, looping over the shot's time range (also used by templates.js)
+// Hover playback: one <video> at a time, looping over the shot's time range (also used by templates.js).
+// Muted unless the user turned sound on with a .sound-toggle button (remembered in localStorage).
 // ---------------------------------------------------------------------------
 let hoverVideo = null;
+let hoverSound = localStorage.getItem("hoverSound") === "1";
+function updateSoundToggles() {
+  document.querySelectorAll(".sound-toggle").forEach((b) => {
+    b.dataset.i18n = hoverSound ? "lib.sound.on" : "lib.sound.off";
+    b.textContent = tr(b.dataset.i18n);
+    b.classList.toggle("on", hoverSound);
+  });
+}
+document.querySelectorAll(".sound-toggle").forEach((b) => {
+  b.onclick = () => {
+    hoverSound = !hoverSound;
+    localStorage.setItem("hoverSound", hoverSound ? "1" : "0");
+    updateSoundToggles();
+  };
+});
+updateSoundToggles();
+
 function startHover(box, lid, s) {
   stopHover();
   const v = document.createElement("video");
-  v.muted = true;
+  v.muted = !hoverSound;
   v.playsInline = true;
   v.preload = "auto";
   v.src = `/api/libraries/${lid}/media/${s.source}#t=${s.start}`;
   v.ontimeupdate = () => { if (v.currentTime >= s.end - 0.05) v.currentTime = s.start; };
   v.onended = () => { v.currentTime = s.start; v.play().catch(() => {}); };
   box.appendChild(v);
-  v.play().catch(() => {});
+  // The browser may refuse sound before the page has had a click; fall back to muted then
+  v.play().catch(() => { if (hoverVideo === v && !v.muted) { v.muted = true; v.play().catch(() => {}); } });
   hoverVideo = v;
 }
 function stopHover() {
