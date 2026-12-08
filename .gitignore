@@ -12,9 +12,8 @@ corrections.txt
 styles.json
 config.toml
 
-# 本地文档与编辑器配置
-TUTORIAL.md
-DEV_PLAN.md
+# 本地文档（开发计划、教程、学习笔记）与编辑器配置
+learnDoc/
 .claude/
 .vscode/
 .idea/
