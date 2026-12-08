@@ -39,6 +39,7 @@ def api_library(lid: str):
     lib["understand_job"] = L.running_job(lid, "understand")
     lib["template_job"] = L.running_job(lid, "template")
     lib["plan_job"] = L.running_job(lid, "plan")
+    lib["render_job"] = L.running_job(lid, "render")
     if L.kind_of(lib) == "reference":
         lib["stats"] = T.ref_stats(lib)
         if not T.template_exists(lib.get("template")):

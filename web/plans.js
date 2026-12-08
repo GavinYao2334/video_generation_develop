@@ -149,6 +149,7 @@ async function openPlan(lid, pid) {
   $("#projName").textContent = "";
   history.replaceState(null, "", `#plan/${lid}/${pid}`);
   renderPlan();
+  if (l.render_job) followRender(lid, l.render_job);
 }
 
 function closePlan() {
@@ -156,6 +157,7 @@ function closePlan() {
   stopPreview();
   plan.lib = plan.data = null;
   $("#planPage").classList.add("hidden");
+  $("#planJob").classList.add("hidden");
 }
 
 const pver = () => plan.data.versions[plan.v];
@@ -177,6 +179,7 @@ function renderPlan() {
   const ver = pver();
   $("#pvTitle").value = ver.title;
   $("#pvTags").value = (ver.hashtags || []).map((h) => "#" + h).join(" ");
+  $("#btnOpenProject").classList.toggle("hidden", !ver.project_exists);
   renderPlanSegs();
   renderChecks();
 }
@@ -530,4 +533,122 @@ $("#btnPlanDelete").onclick = async () => {
   }
   closePlan();
   openLibrary(lid);
+};
+
+// ---------------------------------------------------------------------------
+// Render: the version becomes a vertical video, opened as a new subtitle project (render.py)
+// ---------------------------------------------------------------------------
+const RENDER_DEFAULTS = { fit: "crop", music: "", music_volume: 0.25, duck: true, overlay: true };
+
+async function openRenderDialog() {
+  flushPlanSave();
+  const errors = (pver().checks || []).filter((c) => c.level === "error");
+  if (errors.length && !confirm(tr("render.hasErrors", { n: errors.length }))) return;
+  const o = { ...RENDER_DEFAULTS, ...JSON.parse(localStorage.getItem("renderOpts") || "{}") };
+  $("#rfFit").value = o.fit;
+  $("#rfVolume").value = Math.round(o.music_volume * 100);
+  $("#rfDuck").checked = o.duck;
+  $("#rfOverlay").checked = o.overlay;
+  const hasOverlay = pver().segments.some((s) => (s.overlay || "").trim());
+  $("#rfOverlay").disabled = !hasOverlay;
+  const kinds = new Set(pver().segments.map((s) => (pshot(s.shot) || {}).orientation));
+  $("#rfFitNote").classList.toggle("hidden", !kinds.has("horizontal") && !kinds.has("square"));
+  await loadMusic(o.music);
+  updateVolumeLabel();
+  $("#renderModal").classList.remove("hidden");
+}
+
+async function loadMusic(selected = "") {
+  let list = [];
+  try {
+    list = await api("/api/music");
+  } catch (e) {
+    toast(e.message, true);
+  }
+  const sel = $("#rfMusic");
+  sel.innerHTML = "";
+  sel.add(new Option(tr("render.noMusic"), ""));
+  for (const m of list) sel.add(new Option(m.duration ? `${m.name} · ${fmtSec(m.duration)}` : m.name, m.name));
+  sel.value = list.some((m) => m.name === selected) ? selected : "";
+  musicChanged();
+}
+
+function musicChanged() {
+  const on = !!$("#rfMusic").value;
+  $("#rfVolume").disabled = $("#rfDuck").disabled = !on;
+  $("#btnMusicDel").classList.toggle("hidden", !on);
+}
+
+function updateVolumeLabel() {
+  $("#rfVolumeVal").textContent = `${$("#rfVolume").value}%`;
+}
+
+function readRenderOpts() {
+  return { fit: $("#rfFit").value, music: $("#rfMusic").value || null, music_volume: +$("#rfVolume").value / 100,
+    duck: $("#rfDuck").checked, overlay: $("#rfOverlay").checked };
+}
+
+async function startRender() {
+  const opts = readRenderOpts();
+  localStorage.setItem("renderOpts", JSON.stringify({ ...opts, music: opts.music || "" }));
+  const { lib: l, data: p, v } = plan;
+  try {
+    const job = await api(`/api/libraries/${l.id}/plans/${p.id}/versions/${v}/render`, { json: opts });
+    $("#renderModal").classList.add("hidden");
+    await followRender(l.id, job.id);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+/** Show a running render on the storyboard; when done, open the new project in subtitle editing. */
+async function followRender(lid, jid) {
+  const here = () => plan.lib && plan.lib.id === lid;
+  $("#btnRender").disabled = true;
+  try {
+    const done = await watchJob(jid, $("#planJob"));
+    toast(done.message);
+    if (here() && done.result) {
+      closePlan();
+      await openProject(done.result);
+    }
+  } catch (e) {
+    if (here()) toast(e.message, true);
+  } finally {
+    $("#btnRender").disabled = false;
+  }
+}
+
+$("#btnRender").onclick = () => openRenderDialog();
+$("#btnRenderGo").onclick = () => startRender();
+$("#rfMusic").onchange = musicChanged;
+$("#rfVolume").oninput = updateVolumeLabel;
+$("#btnOpenProject").onclick = () => {
+  const pid = pver().project;
+  closePlan();
+  openProject(pid).catch((e) => { toast(e.message, true); showHome(); });
+};
+$("#btnMusicAdd").onclick = () => $("#rfMusicInput").click();
+$("#rfMusicInput").onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  const btn = $("#btnMusicAdd");
+  btn.disabled = true;
+  btn.textContent = tr("render.musicUploading");
+  try {
+    const data = await api(`/api/music?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+    await loadMusic(data.name);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = tr("render.musicAdd");
+  }
+};
+$("#btnMusicDel").onclick = async () => {
+  const name = $("#rfMusic").value;
+  if (!name || !confirm(tr("render.musicDelConfirm", { name }))) return;
+  await api(`/api/music/${encodeURIComponent(name)}`, { method: "DELETE" }).catch((e) => toast(e.message, true));
+  loadMusic();
 };

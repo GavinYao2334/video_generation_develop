@@ -64,7 +64,7 @@ MIN_SHOT, MAX_SHOT = 0.5, 15.0
 # because the template is built from the actual rhythm. 0.3 s = the detector's own minimum (3 frames at 10 fps).
 REF_MIN_SHOT = 0.3
 KINDS = ("footage", "reference")
-JOB_KINDS = ("library", "understand", "template", "plan")   # jobs that work on a library; one of each at most
+JOB_KINDS = ("library", "understand", "template", "plan", "render")   # jobs that work on a library; one of each at most
 
 # "Suggest excluding" thresholds, calibrated on test clips (see sharpness() and shot_metrics() for the units).
 # Sharp phone footage scores 30-60; a Gaussian blur of 1.5 px at 720 px already drops it to about 7.
@@ -165,7 +165,8 @@ def delete_library(lid: str) -> None:
 
 def running_job(lid: str, kind: str = "library") -> str | None:
     """Id of the batch's running job of this kind: "library" (file analysis), "understand" (shot tags),
-    "template" (reference video -> style template) or "plan" (edit plans for a new video)."""
+    "template" (reference video -> style template), "plan" (edit plans for a new video) or "render" (a plan
+    version rendered into a video)."""
     return next((j["id"] for j in JOBS.values()
                  if j["kind"] == kind and j["project"] == lid and j["status"] == "running"), None)
 

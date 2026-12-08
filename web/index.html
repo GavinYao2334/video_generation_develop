@@ -30,7 +30,7 @@
     </button>
     <button class="entry" data-entry="studio">
       <span class="entry-icon">素</span>
-      <span><b data-i18n="home.studio.title">素材成片</b><small data-i18n="home.studio.desc">一堆素材 + 风格模板，自动挑镜头拼成短视频（开发中）</small></span>
+      <span><b data-i18n="home.studio.title">素材成片</b><small data-i18n="home.studio.desc">一堆素材 + 风格模板，自动挑镜头拼成短视频</small></span>
     </button>
   </nav>
 
@@ -66,9 +66,12 @@
     </label>
     <div class="projects" id="references"></div>
     <details class="soon">
-      <summary class="soon-title" data-i18n="studio.soon">接下来的功能（开发中）</summary>
-      <ol class="soon-steps" start="5">
-        <li data-i18n="studio.step5">渲染：拼成竖屏成片，交给字幕剪辑做最后的校对和导出</li>
+      <summary class="soon-title" data-i18n="studio.flow">使用步骤</summary>
+      <ol class="soon-steps">
+        <li data-i18n="studio.flow1">把一次拍摄的视频和照片拖进来，新建素材批次，点“镜头理解”给镜头打标签</li>
+        <li data-i18n="studio.flow2">把喜欢的爆款视频拖到“参考视频”，生成风格模板</li>
+        <li data-i18n="studio.flow3">在素材批次页点“编排成片”，选一版分镜脚本，改到满意</li>
+        <li data-i18n="studio.flow4">点“生成成片”，在字幕剪辑里校对字幕、导出</li>
       </ol>
     </details>
     <h3 class="section-title"><span data-i18n="studio.llm">大模型配置</span> <span class="dim-note" data-i18n="studio.llmNote">（在程序文件夹的 config.toml 里修改）</span></h3>
@@ -162,8 +165,11 @@
     <span class="spacer"></span>
     <button class="btn ghost" id="btnPlanDelete" data-i18n="plan.delete">删除脚本</button>
     <button class="btn ghost" id="btnPlanRemake" data-i18n="plan.remake" data-i18n-title="plan.remakeTitle" title="用同样的要求重新生成一份（会产生费用）">重新编排</button>
-    <button class="btn primary" id="btnPlanPlay" data-i18n="plan.play" data-i18n-title="plan.playTitle" title="直接用素材按顺序连续播放，不用渲染">▶ 连播预览</button>
+    <button class="btn" id="btnPlanPlay" data-i18n="plan.play" data-i18n-title="plan.playTitle" title="直接用素材按顺序连续播放，不用渲染">▶ 连播预览</button>
+    <button class="btn ghost hidden" id="btnOpenProject" data-i18n="render.openProject" data-i18n-title="render.openProjectTitle" title="打开这一版上次生成的成片（字幕剪辑项目）">打开成片</button>
+    <button class="btn primary" id="btnRender" data-i18n="render.btn" data-i18n-title="render.btnTitle" title="按这一版拼成竖屏成片，然后在字幕剪辑里打开，校对字幕、导出">生成成片</button>
   </div>
+  <div class="job hidden" id="planJob"><div class="job-bar"><div></div></div><span></span></div>
   <nav class="vtabs" id="planTabs"></nav>
   <div class="plan-meta">
     <label data-i18n="plan.title">标题</label><input id="pvTitle">
@@ -389,6 +395,29 @@
     </div>
     <p class="note" id="pfNote"></p>
     <div class="modal-foot"><span></span><button class="btn primary" id="btnPlanGo" data-i18n="plan.go">估算费用并生成</button></div>
+  </div>
+</div>
+
+<!-- Render options (plans.js) -->
+<div class="modal hidden" id="renderModal">
+  <div class="modal-box">
+    <div class="modal-head"><span data-i18n="render.title">生成成片</span><button class="btn icon" data-close>✕</button></div>
+    <p class="note" data-i18n="render.intro">按这一版拼成 1080×1920 竖屏视频（30 帧），完成后作为新的字幕项目打开：可以在字幕剪辑里校对字幕、调样式、再剪、导出。</p>
+    <div class="shot-form">
+      <label data-i18n="render.fit">横屏素材</label><div><select id="rfFit">
+        <option value="crop" data-i18n="render.fit.crop">居中裁剪，铺满画面</option>
+        <option value="blur" data-i18n="render.fit.blur">完整显示，上下用模糊画面填充</option></select>
+        <div class="hint hidden" id="rfFitNote" data-i18n="render.fitNote">这一版里有横屏或方形素材</div></div>
+      <label data-i18n="render.music">背景音乐</label><div class="rf-music"><select id="rfMusic"></select>
+        <button class="btn ghost small" id="btnMusicAdd" data-i18n="render.musicAdd">上传音乐</button>
+        <button class="btn ghost small icon hidden" id="btnMusicDel" data-i18n-title="render.musicDel" title="删除这个音乐文件">✕</button>
+        <input type="file" id="rfMusicInput" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma" hidden></div>
+      <label data-i18n="render.volume">音乐音量</label><div class="rf-vol"><input type="range" id="rfVolume" min="0" max="100" step="5"><output id="rfVolumeVal"></output></div>
+      <span></span><label class="inline"><input type="checkbox" id="rfDuck"> <span data-i18n="render.duck">有人说话时自动压低音乐</span></label>
+      <span></span><label class="inline"><input type="checkbox" id="rfOverlay"> <span data-i18n="render.overlay">把花字做进画面（黄色大字，画面上方）</span></label>
+    </div>
+    <p class="note" data-i18n="render.musicNote">只用你有授权的音乐（自己买的、平台允许商用的）。用原声的段落保留原声，整体音量会自动统一。</p>
+    <div class="modal-foot"><span></span><button class="btn primary" id="btnRenderGo" data-i18n="render.go">开始生成</button></div>
   </div>
 </div>
 

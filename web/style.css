@@ -460,3 +460,11 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 .pick:hover { border-color: var(--accent); }
 .pick img { display: block; width: 100%; height: 180px; object-fit: contain; background: #000; }
 .pick-text { padding: 4px 6px; font-size: 12px; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Render options (plans.js) */
+.rf-music { display: flex; gap: 6px; align-items: center; }
+.rf-music select { flex: 1; min-width: 0; }
+.rf-vol { display: flex; gap: 8px; align-items: center; }
+.rf-vol input { flex: 1; }
+.rf-vol output { width: 3em; color: var(--dim); font-size: 13px; }
+#planJob .btn { flex: none; }

@@ -29,6 +29,7 @@ from . import understand as U
 from .i18n import AppError, t
 from .jobs import say
 from .llm import LLMError, Usage, chat_json, client
+from .projects import WORK
 
 PROMPT_VERSION = "plan-v1"
 MIN_SEG = 0.6                 # seconds; shorter segments flash by
@@ -541,6 +542,8 @@ def with_checks(lib: dict, plan: dict, v: int, lang: str) -> dict:
     ver = dict(plan["versions"][v])
     ver["checks"] = check_version(lib, ver, plan["brief"]["duration"], lang)
     ver["total"] = round(sum(seg_len(s) for s in ver["segments"]), 2)
+    # Rendered into a subtitle project (render.py) that still exists?
+    ver["project_exists"] = bool(ver.get("project")) and (WORK / ver["project"] / "project.json").exists()
     return ver
 
 

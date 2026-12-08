@@ -18,7 +18,7 @@ A local tool that adds subtitles to talking-head and vlog short videos. Drop a v
 >
 > The interface is available in English and Chinese. It follows your browser language at first; switch it any time under **⚙ Settings** in the top-right corner.
 >
-> The second home-page entry, **Footage to video** (automatically edit a batch of clips into a short video following a style template), is in development. The [footage library](#footage-library-footage-to-video), style templates and edit plans (storyboards) work now; rendering the final video comes next.
+> The second home-page entry, **Footage to video**, edits a batch of clips into a short video following a style template: [footage library](#footage-library-footage-to-video) → shot understanding → style templates → edit plans → rendering, then subtitle editing for the final touches. The shot understanding, templates and edit plans use a paid large-model API (Alibaba Cloud Bailian); everything else runs on this computer.
 
 ### Installation
 
@@ -101,7 +101,7 @@ All changes are saved automatically; `Ctrl+Z` undoes.
 
 ### Footage library (Footage to video)
 
-The first part of **Footage to video** works now: it turns a batch of raw footage into a wall of shots you can browse and sort.
+The first step of **Footage to video** turns a batch of raw footage into a wall of shots you can browse and sort.
 
 1. On the home page choose **Footage to video**, then drag in all the videos and photos from one shoot (or click to pick several). This creates a footage batch.
 2. The app analyzes each file in the background:
@@ -159,6 +159,17 @@ With understood shots and a style template, the app can plan the video: which sh
 - What code can fix costs nothing: in/out points are kept inside the shots and lengths are scaled to the target. Only problems the model has to fix (wrong shots, forbidden words, total far off) are sent back to it, at most twice; after that the version is kept and its problems are shown in **Checks**.
 - Plans are saved per batch; reopen them from the strip on the batch page. **Plan again** makes a new plan with the same brief.
 
+#### Rendering the video
+
+On the storyboard, click **Render video**. The version becomes a 1080×1920 vertical video (30 fps) and opens as a new project in subtitle editing, where you proofread the subtitles, change their style, cut further and export as usual.
+
+- **Horizontal footage**: crop the centre to fill the frame, or show it whole over a blurred copy.
+- **Photos** get a slow zoom in or out.
+- **Sound**: segments set to *Original sound* keep it, the others are silent. Optionally add background music: upload your own music file in the dialog (only music you have the rights to). It loops to the length of the video, fades out at the end, and is lowered automatically while someone speaks. Loudness is levelled for the whole video.
+- **On-screen text** is burned into the picture (big yellow text near the top). Edit it on the storyboard before rendering.
+- **Subtitles**: each segment's caption becomes subtitles timed to that segment. Segments that use the shot's own speech get subtitles from speech recognition instead, so they match what is actually said.
+- Rendering runs on this computer and costs nothing. **Open video** on the storyboard reopens the last render of that version.
+
 ### Improving recognition accuracy
 
 Click **Hotwords / corrections** in the top-right corner:
@@ -191,7 +202,7 @@ Common options: `--max-chars 12` (characters per line, default 14), `--style 黄
 - Footage batches (file copies, keyframes, analysis results) are in `workspace\libraries\`. Deleting a batch deletes its folder; your original files are untouched.
 - Personal settings are in `hotwords.txt`, `corrections.txt`, `styles.json` and `config.toml`. They are created from the matching `*.example.*` templates on first run and are listed in `.gitignore`, so they are never committed.
 - `config.toml` holds the address, API key and model names for large language models (Alibaba Cloud Bailian, etc.). Only “Footage to video” uses it; you don't need it for subtitles. Instead of writing the key into the file, you can set the `DASHSCOPE_API_KEY` environment variable. The web page only shows whether a key is set, never the key itself.
-- Reference videos are in `workspace\libraries\` too; style templates are in `workspace\templates\` (one JSON file each). Edit plans are in the `plans` folder of their batch.
+- Reference videos are in `workspace\libraries\` too; style templates are in `workspace\templates\` (one JSON file each). Edit plans are in the `plans` folder of their batch. Rendered videos become ordinary subtitle projects in `workspace\projects\`; background music files are in `workspace\music\`.
 - Shot-understanding results are cached in `workspace\cache\understand\`. Deleting that folder only means shots are sent to the model again next time.
 - The app only listens on `127.0.0.1`, so other devices on your network can't reach it.
 
@@ -216,7 +227,7 @@ Browsers can't play that format, so the app makes a preview copy. Export still u
 
 ```
 app.py                 Web backend entry point (FastAPI); only wires things together
-studio/                Backend modules: project storage, recognition, cutting/export, footage library, shot understanding, style templates, edit plans, model calls, FFmpeg helpers, background jobs, config, web API
+studio/                Backend modules: project storage, recognition, cutting/export, footage library, shot understanding, style templates, edit plans, rendering, model calls, FFmpeg helpers, background jobs, config, web API
 subtitle.py            Recognition, line breaking, SRT/ASS generation, burning (also usable on its own from the command line)
 web/                   Web front end
 启动字幕工作台.bat      Double-click to start
@@ -242,7 +253,7 @@ requirements.txt       Python dependencies
 >
 > 界面支持中文和英文。第一次打开时跟随浏览器语言，之后可以在右上角 **⚙ 设置** 里随时切换。
 >
-> 首页的另一个入口 **素材成片**（把一批素材按风格模板自动剪成短视频）还在开发中。[素材库](#素材库素材成片)、风格模板和编排成片（分镜脚本）已经可以用了，最后一步渲染成片还在开发。
+> 首页的另一个入口 **素材成片** 把一批素材按风格模板自动剪成短视频：[素材库](#素材库素材成片) → 镜头理解 → 风格模板 → 编排成片 → 生成成片，最后在字幕剪辑里收尾。镜头理解、模板和编排要用付费的大模型 API（阿里云百炼），其他步骤都在本机完成。
 
 ### 安装
 
@@ -325,7 +336,7 @@ py -m venv .venv
 
 ### 素材库（素材成片）
 
-**素材成片**的第一部分已经可以用了：把一批原始素材整理成可以浏览、筛选的镜头墙。
+**素材成片**的第一步：把一批原始素材整理成可以浏览、筛选的镜头墙。
 
 1. 在首页选 **素材成片**，把一次拍摄的视频和照片全部拖进去（或者点击后多选），就新建了一个素材批次。
 2. 程序在后台逐个分析：
@@ -383,6 +394,17 @@ py -m venv .venv
 - 程序能改的不花钱：入点出点自动限制在镜头范围内，时长按目标自动缩放。只有必须让模型改的问题（镜头不对、有风险词、总时长差太多）才会发回给模型，最多两次；之后保留这一版，问题显示在 **检查** 里。
 - 分镜脚本按批次保存，可以从批次页上方的列表重新打开。**重新编排** 用同样的要求再生成一份。
 
+#### 生成成片
+
+在分镜脚本页点 **生成成片**。这一版会被拼成 1080×1920 的竖屏视频（30 帧），然后作为新的项目在字幕剪辑里打开，可以像平常一样校对字幕、调样式、再剪、导出。
+
+- **横屏素材**：可以选居中裁剪铺满画面，或者完整显示、上下用模糊画面填充。
+- **照片**会做成缓慢推近或拉远的动态镜头。
+- **声音**：设成“原声”的段落保留原声，其他段落静音。可以加背景音乐：在对话框里上传你自己的音乐文件（只用有授权的音乐），音乐会循环到视频结束、结尾淡出，有人说话时自动压低。整条视频的音量会自动统一。
+- **花字**直接做进画面（黄色大字，画面上方）。要改花字，在生成前到分镜脚本里改。
+- **字幕**：每段的字幕文案按这一段的时间变成字幕；用原声口播的段落改用语音识别的结果，和实际说的话对得上。
+- 生成在本机完成，不花钱。分镜脚本页的 **打开成片** 可以重新打开这一版上次生成的成片。
+
 ### 提高识别准确率
 
 点页面右上角的 **热词 / 纠错表**：
@@ -415,7 +437,7 @@ py -m venv .venv
 - 素材批次（素材副本、关键帧、分析结果）在 `workspace\libraries\`。删除批次会删掉对应的文件夹，你的原文件不受影响。
 - 个人配置在 `hotwords.txt`、`corrections.txt`、`styles.json`、`config.toml`。第一次运行时从同名的 `*.example.*` 模板自动生成，已经写进 `.gitignore`，不会被提交到仓库。
 - `config.toml` 是大模型（阿里云百炼等）的地址、API key 和模型名，只有“素材成片”会用到，只用字幕功能不需要填。key 也可以不写进文件，改用环境变量 `DASHSCOPE_API_KEY`。网页上只显示 key 是否已配置，不会显示 key 本身。
-- 参考视频也在 `workspace\libraries\`；风格模板在 `workspace\templates\`（每个模板一个 JSON 文件）。分镜脚本在各自批次文件夹的 `plans` 里。
+- 参考视频也在 `workspace\libraries\`；风格模板在 `workspace\templates\`（每个模板一个 JSON 文件）。分镜脚本在各自批次文件夹的 `plans` 里。生成的成片是普通的字幕项目，在 `workspace\projects\`；背景音乐文件在 `workspace\music\`。
 - 镜头理解的结果缓存在 `workspace\cache\understand\`。删掉这个文件夹只是下次要重新发给模型。
 - 程序只监听本机地址 `127.0.0.1`，同一网络里的其他设备访问不到。
 
@@ -440,7 +462,7 @@ py -m venv .venv
 
 ```
 app.py                 网页后端入口（FastAPI），只负责组装
-studio/                后端各模块：项目存储、识别、剪辑导出、素材库、镜头理解、风格模板、编排成片、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
+studio/                后端各模块：项目存储、识别、剪辑导出、素材库、镜头理解、风格模板、编排成片、生成成片、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
 subtitle.py            识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
 web/                   网页前端
 启动字幕工作台.bat      双击启动
