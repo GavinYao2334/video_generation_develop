@@ -79,6 +79,7 @@ async function openLibrary(lid) {
   const data = await api(`/api/libraries/${lid}`);
   if (data.kind === "reference") return openReference(lid);   // templates.js
   closeReference();
+  closePlan();   // plans.js
   closeLibrary();
   lib.data = data;
   lib.shotsSig = "";
@@ -89,7 +90,9 @@ async function openLibrary(lid) {
   history.replaceState(null, "", "#lib/" + lid);
   for (const id of ["fSource", "fStatus", "fOrient", "fText", "fUse"]) $("#" + id).value = "";
   renderLibrary();
-  if (data.understand_job) followAnalysis(data.understand_job, true);
+  loadPlans();   // plans.js
+  if (data.plan_job) followPlan(lid, data.plan_job);
+  else if (data.understand_job) followAnalysis(data.understand_job, true);
   else if (data.job) followAnalysis(data.job);
   // Files left unanalyzed (e.g. the program was closed halfway): carry on
   else if (data.sources.some((s) => s.status === "new" || (s.asr === "pending" && data.asr !== false))) startAnalysis();
@@ -200,7 +203,7 @@ function renderShots() {
   const d = lib.data;
   const shots = d.shots.filter(shotFilter());
   const sig = JSON.stringify([$("#fSource").value, $("#fStatus").value, $("#fOrient").value, $("#fUse").value,
-    $("#fText").value, shots.map((s) => [s.id, s.status, s.transcript, s.tags, s.tags_error])]);
+    $("#fText").value, shots.map((s) => [s.id, s.status, s.must, s.transcript, s.tags, s.tags_error])]);
   if (sig === lib.shotsSig) return;
   lib.shotsSig = sig;
   stopHover();
@@ -220,7 +223,7 @@ function shotCard(s, srcName) {
   const el = document.createElement("div");
   el.className = "shot" + (s.status === "exclude" ? " excluded" : "");
   el.innerHTML = `<div class="shot-media"><img loading="lazy" alt=""><span class="shot-dur"></span><span class="shot-flags"></span>
-      <button class="shot-edit">✎</button></div>
+      <button class="shot-must">★</button><button class="shot-edit">✎</button></div>
     <div class="shot-info"><span class="shot-src"></span><span class="shot-state"></span></div>
     <div class="shot-text"></div><div class="shot-tags"></div>`;
   const kf = s.keyframes[Math.min(1, s.keyframes.length - 1)];
@@ -264,6 +267,10 @@ function shotCard(s, srcName) {
   if (s.tags_error) lines.push(tr("und.failed", { error: s.tags_error }));
   el.title = lines.join("\n");
 
+  const must = $(".shot-must", el);
+  must.classList.toggle("on", !!s.must);
+  must.title = tr(s.must ? "plan.mustOn" : "plan.mustOff");
+  must.onclick = (e) => { e.stopPropagation(); toggleMust(s, must); };
   const edit = $(".shot-edit", el);
   edit.title = tr("shot.edit");
   edit.onclick = (e) => { e.stopPropagation(); openShot(s.id); };
@@ -273,6 +280,19 @@ function shotCard(s, srcName) {
     el.onmouseleave = stopHover;
   }
   return el;
+}
+
+/** Must-use: the edit plan has to use this shot (plans.js). */
+async function toggleMust(s, btn) {
+  try {
+    await api(`/api/libraries/${lib.data.id}/shots/${s.id}`, { method: "PUT", json: { must: !s.must } });
+  } catch (e) {
+    return toast(e.message, true);
+  }
+  s.must = !s.must;
+  btn.classList.toggle("on", s.must);
+  btn.title = tr(s.must ? "plan.mustOn" : "plan.mustOff");
+  lib.shotsSig = "";
 }
 
 async function toggleShot(s, el) {

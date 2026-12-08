@@ -38,6 +38,7 @@ def api_library(lid: str):
     lib["job"] = L.running_job(lid)
     lib["understand_job"] = L.running_job(lid, "understand")
     lib["template_job"] = L.running_job(lid, "template")
+    lib["plan_job"] = L.running_job(lid, "plan")
     if L.kind_of(lib) == "reference":
         lib["stats"] = T.ref_stats(lib)
         if not T.template_exists(lib.get("template")):
@@ -106,12 +107,14 @@ def api_library_analyze(lid: str, request: Request):
 
 @router.put("/api/libraries/{lid}/shots/{shot}")
 async def api_shot_save(lid: str, shot: str, request: Request):
-    """{status: keep|exclude} and/or {tags: {...}} (tags edited by hand)."""
+    """{status: keep|exclude}, {must: bool} (must-use in edit plans) and/or {tags: {...}} (tags edited by hand)."""
     body = await request.json()
     L.ldir(lid)
     out = {"ok": True}
     if "status" in body:
         L.set_shot_status(lid, shot, str(body["status"]))
+    if "must" in body:
+        L.set_shot_must(lid, shot, bool(body["must"]))
     if "tags" in body:
         out["tags"] = U.edit_tags(lid, shot, body["tags"])
     return out
@@ -143,8 +146,8 @@ async def api_understand(lid: str, request: Request):
 
 @router.post("/api/libraries/{lid}/understand/stop")
 def api_understand_stop(lid: str):
-    """Stops shot understanding, or making a template (which starts with shot understanding)."""
-    for kind in ("understand", "template"):
+    """Stops the batch's model job: shot understanding, making a template or making an edit plan."""
+    for kind in ("understand", "template", "plan"):
         jid = L.running_job(lid, kind)
         if jid:
             U.stop_job(jid)

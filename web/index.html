@@ -67,8 +67,7 @@
     <div class="projects" id="references"></div>
     <details class="soon">
       <summary class="soon-title" data-i18n="studio.soon">接下来的功能（开发中）</summary>
-      <ol class="soon-steps" start="4">
-        <li data-i18n="studio.step4">编排：按模板挑镜头、定时长、写字幕文案</li>
+      <ol class="soon-steps" start="5">
         <li data-i18n="studio.step5">渲染：拼成竖屏成片，交给字幕剪辑做最后的校对和导出</li>
       </ol>
     </details>
@@ -85,11 +84,13 @@
     <span class="spacer"></span>
     <label class="inline" data-i18n-title="lib.asrTitle" title="用语音识别模型识别每段视频里说的话，分到各个镜头"><input type="checkbox" id="libAsr"> <span data-i18n="lib.asr">识别口播</span></label>
     <button class="btn" id="btnUnderstand" data-i18n="und.btn" data-i18n-title="und.btnTitle" title="让大模型看每个保留镜头的关键帧，写描述、打标签（会产生费用）">镜头理解</button>
-    <button class="btn primary" id="btnLibAdd" data-i18n="lib.add">添加素材</button>
+    <button class="btn" id="btnLibAdd" data-i18n="lib.add">添加素材</button>
+    <button class="btn primary" id="btnPlan" data-i18n="plan.btn" data-i18n-title="plan.btnTitle" title="按风格模板挑镜头、定时长、写字幕文案，生成几版分镜脚本（会产生费用）">编排成片</button>
     <input type="file" id="libAddInput" multiple accept="video/*,image/*,.mov,.mkv,.heic,.heif" hidden>
   </div>
   <div class="job hidden" id="libJob"><div class="job-bar"><div></div></div><span></span><button class="btn ghost small hidden" id="btnUndStop" data-i18n="und.stop">停止</button></div>
   <div class="hint" id="libSpent"></div>
+  <div class="lib-sources hidden" id="libPlans"></div>
   <div class="lib-sources" id="libSources"></div>
   <div class="lib-filters">
     <select id="fSource"></select>
@@ -150,6 +151,42 @@
         <span></span><div class="tpl-actions"><button class="btn ghost" id="btnTplDelete" data-i18n="tpl.delete">删除模板</button><button class="btn primary" id="btnTplSave" data-i18n="common.save">保存</button></div>
       </div>
     </section>
+  </div>
+</main>
+
+<!-- Edit plan (storyboard) of a footage batch (plans.js): versions, segments, checks, preview -->
+<main id="planPage" class="library hidden">
+  <div class="lib-head">
+    <button class="btn ghost" id="btnPlanBack" data-i18n="plan.back">← 回到素材</button>
+    <span class="hint" id="planInfo"></span>
+    <span class="spacer"></span>
+    <button class="btn ghost" id="btnPlanDelete" data-i18n="plan.delete">删除脚本</button>
+    <button class="btn ghost" id="btnPlanRemake" data-i18n="plan.remake" data-i18n-title="plan.remakeTitle" title="用同样的要求重新生成一份（会产生费用）">重新编排</button>
+    <button class="btn primary" id="btnPlanPlay" data-i18n="plan.play" data-i18n-title="plan.playTitle" title="直接用素材按顺序连续播放，不用渲染">▶ 连播预览</button>
+  </div>
+  <nav class="vtabs" id="planTabs"></nav>
+  <div class="plan-meta">
+    <label data-i18n="plan.title">标题</label><input id="pvTitle">
+    <label data-i18n="plan.hashtags">话题</label><input id="pvTags" data-i18n-placeholder="plan.hashtagsHint" placeholder="#话题1 #话题2">
+  </div>
+  <div class="plan-body">
+    <section class="plan-segs">
+      <div class="plan-sum"><b id="pvSum"></b><span class="spacer"></span>
+        <button class="btn ghost small" id="btnSegAdd" data-i18n="plan.segAdd">+ 加一段</button></div>
+      <div id="pvSegs"></div>
+    </section>
+    <aside class="plan-side">
+      <div class="plan-player hidden" id="planPlayer">
+        <div class="pp-stage">
+          <video id="ppVideo" playsinline preload="auto"></video><img id="ppImg" class="hidden" alt="">
+          <div class="pp-overlay" id="ppOverlay"></div><div class="pp-caption" id="ppCaption"></div>
+        </div>
+        <div class="pp-bar"><span class="hint" id="ppInfo"></span><button class="btn ghost small" id="btnPpStop" data-i18n="und.stop">停止</button></div>
+      </div>
+      <h4 class="pane-title" data-i18n="plan.checks">检查</h4>
+      <div id="pvChecks"></div>
+      <p class="note" data-i18n="plan.sideNote">点缩略图从这一段开始播放。改动会自动保存。</p>
+    </aside>
   </div>
 </main>
 
@@ -335,6 +372,36 @@
   </div>
 </div>
 
+<!-- New edit plan: the brief (plans.js) -->
+<div class="modal hidden" id="planModal">
+  <div class="modal-box">
+    <div class="modal-head"><span data-i18n="plan.new">编排成片</span><button class="btn icon" data-close>✕</button></div>
+    <div class="shot-form">
+      <label data-i18n="plan.template">风格模板</label><select id="pfTemplate"></select>
+      <label data-i18n="plan.duration">目标时长</label><div><input type="number" id="pfDuration" min="5" max="600" step="1"> <span data-i18n="plan.seconds">秒</span></div>
+      <label data-i18n="plan.platform">平台</label><select id="pfPlatform">
+        <option value="douyin" data-i18n="plan.pf.douyin">抖音</option>
+        <option value="xiaohongshu" data-i18n="plan.pf.xiaohongshu">小红书</option>
+        <option value="any" data-i18n="plan.pf.any">不限</option></select>
+      <label data-i18n="plan.highlights">要突出</label><textarea id="pfHighlights" rows="3" data-i18n-placeholder="plan.highlightsHint" placeholder="卖点、要讲的信息，比如：海景房、步行到海边 3 分钟、周末特价"></textarea>
+      <label data-i18n="plan.tone">语气</label><input id="pfTone" data-i18n-placeholder="plan.toneHint" placeholder="比如：轻松、真诚、有点幽默">
+      <label data-i18n="plan.versions">出几版</label><select id="pfVersions"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+    </div>
+    <p class="note" id="pfNote"></p>
+    <div class="modal-foot"><span></span><button class="btn primary" id="btnPlanGo" data-i18n="plan.go">估算费用并生成</button></div>
+  </div>
+</div>
+
+<!-- Shot picker for a storyboard segment (plans.js) -->
+<div class="modal hidden" id="pickModal">
+  <div class="modal-box wide">
+    <div class="modal-head"><span id="pickTitle"></span><button class="btn icon" data-close>✕</button></div>
+    <input type="search" id="pickSearch" class="lib-search" data-i18n-placeholder="lib.f.search" placeholder="搜索描述、标签、口播">
+    <p class="hint" data-i18n="plan.pickHint">相似的镜头排在前面；已经用在这一版的镜头和排除的镜头不显示</p>
+    <div class="pick-grid" id="pickGrid"></div>
+  </div>
+</div>
+
 <!-- Hotwords -->
 <div class="modal hidden" id="hotModal">
   <div class="modal-box">
@@ -361,5 +428,6 @@
 <script src="app.js"></script>
 <script src="library.js"></script>
 <script src="templates.js"></script>
+<script src="plans.js"></script>
 </body>
 </html>

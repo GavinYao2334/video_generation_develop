@@ -64,7 +64,7 @@ MIN_SHOT, MAX_SHOT = 0.5, 15.0
 # because the template is built from the actual rhythm. 0.3 s = the detector's own minimum (3 frames at 10 fps).
 REF_MIN_SHOT = 0.3
 KINDS = ("footage", "reference")
-JOB_KINDS = ("library", "understand", "template")   # jobs that work on a library; one of each at most
+JOB_KINDS = ("library", "understand", "template", "plan")   # jobs that work on a library; one of each at most
 
 # "Suggest excluding" thresholds, calibrated on test clips (see sharpness() and shot_metrics() for the units).
 # Sharp phone footage scores 30-60; a Gaussian blur of 1.5 px at 720 px already drops it to about 7.
@@ -164,8 +164,8 @@ def delete_library(lid: str) -> None:
 
 
 def running_job(lid: str, kind: str = "library") -> str | None:
-    """Id of the batch's running job of this kind: "library" (file analysis), "understand" (shot tags)
-    or "template" (reference video -> style template)."""
+    """Id of the batch's running job of this kind: "library" (file analysis), "understand" (shot tags),
+    "template" (reference video -> style template) or "plan" (edit plans for a new video)."""
     return next((j["id"] for j in JOBS.values()
                  if j["kind"] == kind and j["project"] == lid and j["status"] == "running"), None)
 
@@ -251,6 +251,16 @@ def set_shot_status(lid: str, shot_id: str, status: str) -> None:
         if not shot:
             raise AppError("library.noShot", status=404)
         shot["status"] = status
+    update_library(lid, setit)
+
+
+def set_shot_must(lid: str, shot_id: str, must: bool) -> None:
+    """Mark a shot as "must use": edit plans are asked to include it."""
+    def setit(lib):
+        shot = next((s for s in lib["shots"] if s["id"] == shot_id), None)
+        if not shot:
+            raise AppError("library.noShot", status=404)
+        shot["must"] = bool(must)
     update_library(lid, setit)
 
 

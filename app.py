@@ -9,6 +9,7 @@ This file only wires things together; the features live in studio/
   studio/api_library.py   web API for the footage library   studio/library.py  shots, keyframes, quality
   studio/understand.py    shot tags from the vision model   studio/llm.py      model calls (OpenAI-compatible)
   studio/api_templates.py web API for style templates       studio/templates.py  reference video -> style template
+  studio/api_plans.py     web API for edit plans            studio/director.py   edit plans from shots + template
   studio/projects.py      project storage     studio/asr.py      speech recognition
   studio/cutting.py       cutting and export  studio/media.py    FFmpeg helpers
   studio/jobs.py          background jobs     studio/config.py   paths and model config (config.toml)
@@ -33,10 +34,11 @@ from studio.jobs import JOBS
 try:
     from studio.api_library import router as library_router
     from studio.api_templates import router as templates_router
+    from studio.api_plans import router as plans_router
 except ImportError as _e:
     # Packages added for the footage library (OpenCV, PySceneDetect, Pillow, openai) aren't installed yet, e.g. after
     # updating the code without re-running pip. Subtitle editing keeps working; the library explains what to do.
-    library_router, templates_router = APIRouter(), APIRouter()
+    library_router, templates_router, plans_router = APIRouter(), APIRouter(), APIRouter()
     _missing = _e.name
 
     @library_router.api_route("/api/libraries{rest:path}", methods=["GET", "POST", "PUT", "DELETE"])
@@ -51,6 +53,7 @@ app = FastAPI(title="字幕工作台")
 app.include_router(subtitle_router)
 app.include_router(library_router)
 app.include_router(templates_router)
+app.include_router(plans_router)
 
 
 @app.get("/api/jobs/{jid}")

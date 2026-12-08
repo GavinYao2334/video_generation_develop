@@ -141,6 +141,7 @@ $("#refFileInput").onchange = (e) => {
 // Opening / closing the page
 // ---------------------------------------------------------------------------
 function showRefPage() {
+  closePlan();   // plans.js
   closeLibrary();
   $("#home").classList.add("hidden");
   $("#editor").classList.add("hidden");
@@ -220,10 +221,10 @@ function renderRef() {
   $("#refSpent").textContent = !u || !u.calls ? ""
     : u.cost != null ? tr("ref.spentCost", { tokens: (u.prompt + u.completion).toLocaleString("en"), cost: u.cost.toFixed(2) })
       : tr("ref.spent", { tokens: (u.prompt + u.completion).toLocaleString("en") });
-  renderSegs();
+  renderRefSegs();
 }
 
-function renderSegs() {
+function renderRefSegs() {
   const d = refp.lib, t = refp.tpl;
   const shots = d ? [...d.shots].sort((a, b) => a.start - b.start) : [];
   const secs = t ? t.sections : [];

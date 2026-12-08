@@ -92,6 +92,7 @@ function showHome() {
   $("#editor").classList.add("hidden");
   closeLibrary();
   closeReference();
+  closePlan();
   $("#home").classList.remove("hidden");
   $("#projName").textContent = "";
   history.replaceState(null, "", "#");
@@ -1266,6 +1267,9 @@ window.addEventListener("beforeunload", () => {
     try { await openReference(pid.slice(4)); } catch { showHome(); }
   } else if (pid.startsWith("tpl/")) {
     try { await openTemplate(pid.slice(4)); } catch { showHome(); }
+  } else if (pid.startsWith("plan/")) {
+    const [lid, planId] = pid.slice(5).split("/");
+    try { await openPlan(lid, planId); } catch { showHome(); }
   } else if (pid) {
     try { await openProject(pid); } catch { showHome(); }
   } else {

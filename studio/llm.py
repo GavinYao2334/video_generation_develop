@@ -127,12 +127,15 @@ def _msg(e: openai.APIStatusError) -> str:
 
 def chat_json(cfg: dict, messages: list, schema: type[BaseModel], usage: Usage,
               stop: threading.Event | None = None, cl: OpenAI | None = None,
-              check: Callable[[BaseModel], str | None] | None = None) -> BaseModel:
+              check: Callable[[BaseModel], str | None] | None = None, lenient: bool = False) -> BaseModel:
     """Ask for JSON matching schema. If the reply doesn't parse or validate, show the model its mistake and ask again.
-    check: optional extra rule beyond the schema; returns what is wrong with the reply, or None if it is fine."""
+    check: optional extra rule beyond the schema; returns what is wrong with the reply, or None if it is fine.
+    lenient: when the retries run out and only check still complains, return the last valid reply anyway
+    (the caller shows the remaining problems to the user instead of throwing the paid answer away)."""
     cl = cl or client(cfg)
     msgs = list(messages)
     last = ""
+    valid = None
     for _ in range(FORMAT_RETRIES + 1):
         resp = _create(cl, cfg, msgs, stop)
         u = resp.usage
@@ -144,12 +147,15 @@ def chat_json(cfg: dict, messages: list, schema: type[BaseModel], usage: Usage,
             last = str(e)[:600]
             problem = "The reply is not valid for the required format:\n" + last
         else:
+            valid = result
             last = check(result) if check else None
             if not last:
                 return result
             problem = last
         msgs = msgs + [{"role": "assistant", "content": text},
                        {"role": "user", "content": problem + "\nReply again with only the corrected JSON object."}]
+    if lenient and valid is not None:
+        return valid
     raise LLMError("llm.badJson", detail=last[:200])
 
 

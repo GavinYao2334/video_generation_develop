@@ -18,7 +18,7 @@ A local tool that adds subtitles to talking-head and vlog short videos. Drop a v
 >
 > The interface is available in English and Chinese. It follows your browser language at first; switch it any time under **⚙ Settings** in the top-right corner.
 >
-> The second home-page entry, **Footage to video** (automatically edit a batch of clips into a short video following a style template), is in development. Its first part, the [footage library](#footage-library-footage-to-video), works now; automatic editing comes later.
+> The second home-page entry, **Footage to video** (automatically edit a batch of clips into a short video following a style template), is in development. The [footage library](#footage-library-footage-to-video), style templates and edit plans (storyboards) work now; rendering the final video comes next.
 
 ### Installation
 
@@ -142,6 +142,23 @@ A style template describes how a hit video is made, so new videos can follow the
 - **Delete video file** removes the hit video itself but keeps its analysis. Deleting a reference keeps the templates made from it.
 - **Remake template** replaces the template's content (keeping its name). Shots are not sent again, so remaking only costs the summary.
 
+#### Edit plans: storyboards from your shots (needs an API key, costs money)
+
+With understood shots and a style template, the app can plan the video: which shots, in which order, how long each, and the caption and on-screen text for every segment.
+
+1. On a footage batch, click **Plan a video**. Pick a style template, the target length (defaults to the template's), the platform (Douyin / Xiaohongshu), what to highlight, the tone, and how many versions (1-3; the versions take different angles: safe, selling points, mood).
+2. The cost estimate is shown first; nothing is sent until you confirm. The text model writes the versions at the same time.
+3. The storyboard opens: one row per segment with its shot, in/out points, length, caption, on-screen text and sound (original or muted). Everything can be edited and is saved automatically.
+   - **Change shot** lists similar shots first; **+ Add segment** adds one; ↑ ↓ ✕ reorder and delete.
+   - **Rewrite** asks the model for just that segment (one small request).
+   - **▶ Play through** plays the segments one after another straight from the footage, with the captions on top, no rendering needed. Click a thumbnail to start from that segment.
+   - **Checks** on the right list problems: a shot used twice, a missing or excluded shot, segments too short, captions too long to read, words that advertising law forbids (最, 第一, 顶级...), the total length off target, a must-use shot left out.
+
+- Click ★ on a shot card to make it **must-use**: every plan has to include it.
+- Only kept shots that have been understood are used. Untagged shots are listed in the dialog so you can understand them first.
+- What code can fix costs nothing: in/out points are kept inside the shots and lengths are scaled to the target. Only problems the model has to fix (wrong shots, forbidden words, total far off) are sent back to it, at most twice; after that the version is kept and its problems are shown in **Checks**.
+- Plans are saved per batch; reopen them from the strip on the batch page. **Plan again** makes a new plan with the same brief.
+
 ### Improving recognition accuracy
 
 Click **Hotwords / corrections** in the top-right corner:
@@ -174,7 +191,7 @@ Common options: `--max-chars 12` (characters per line, default 14), `--style 黄
 - Footage batches (file copies, keyframes, analysis results) are in `workspace\libraries\`. Deleting a batch deletes its folder; your original files are untouched.
 - Personal settings are in `hotwords.txt`, `corrections.txt`, `styles.json` and `config.toml`. They are created from the matching `*.example.*` templates on first run and are listed in `.gitignore`, so they are never committed.
 - `config.toml` holds the address, API key and model names for large language models (Alibaba Cloud Bailian, etc.). Only “Footage to video” uses it; you don't need it for subtitles. Instead of writing the key into the file, you can set the `DASHSCOPE_API_KEY` environment variable. The web page only shows whether a key is set, never the key itself.
-- Reference videos are in `workspace\libraries\` too; style templates are in `workspace\templates\` (one JSON file each).
+- Reference videos are in `workspace\libraries\` too; style templates are in `workspace\templates\` (one JSON file each). Edit plans are in the `plans` folder of their batch.
 - Shot-understanding results are cached in `workspace\cache\understand\`. Deleting that folder only means shots are sent to the model again next time.
 - The app only listens on `127.0.0.1`, so other devices on your network can't reach it.
 
@@ -199,7 +216,7 @@ Browsers can't play that format, so the app makes a preview copy. Export still u
 
 ```
 app.py                 Web backend entry point (FastAPI); only wires things together
-studio/                Backend modules: project storage, recognition, cutting/export, footage library, shot understanding, style templates, model calls, FFmpeg helpers, background jobs, config, web API
+studio/                Backend modules: project storage, recognition, cutting/export, footage library, shot understanding, style templates, edit plans, model calls, FFmpeg helpers, background jobs, config, web API
 subtitle.py            Recognition, line breaking, SRT/ASS generation, burning (also usable on its own from the command line)
 web/                   Web front end
 启动字幕工作台.bat      Double-click to start
@@ -225,7 +242,7 @@ requirements.txt       Python dependencies
 >
 > 界面支持中文和英文。第一次打开时跟随浏览器语言，之后可以在右上角 **⚙ 设置** 里随时切换。
 >
-> 首页的另一个入口 **素材成片**（把一批素材按风格模板自动剪成短视频）还在开发中。第一部分 [素材库](#素材库素材成片) 已经可以用了，自动剪辑之后再做。
+> 首页的另一个入口 **素材成片**（把一批素材按风格模板自动剪成短视频）还在开发中。[素材库](#素材库素材成片)、风格模板和编排成片（分镜脚本）已经可以用了，最后一步渲染成片还在开发。
 
 ### 安装
 
@@ -349,6 +366,23 @@ py -m venv .venv
 - **删除原视频** 只删视频文件本身，分析结果保留。删除参考视频时，由它生成的模板也会保留。
 - **重新生成模板** 会覆盖模板内容（名字保留）。镜头不会再发一次，只花总结的钱。
 
+#### 编排成片：生成分镜脚本（需要 API key，会产生费用）
+
+镜头理解做完、有了风格模板以后，程序可以帮你编排：用哪些镜头、什么顺序、每段多长，以及每段的字幕和花字。
+
+1. 在素材批次页点 **编排成片**。选风格模板、目标时长（默认和模板一样长）、平台（抖音 / 小红书）、要突出的内容、语气，以及出几版（1~3 版，分别是稳妥版、卖点版、氛围版）。
+2. 开始前先显示预计费用，确认后才发送。几个版本由文本模型同时生成。
+3. 生成后打开分镜脚本：每一段一行，有镜头、入点出点、时长、字幕、花字和声音（原声或静音）。每一项都能改，改动自动保存。
+   - **换镜头** 会把相似的镜头排在前面；**+ 加一段** 添加一段；↑ ↓ ✕ 调整顺序和删除。
+   - **重写这段** 只让模型重写这一段（一次小请求）。
+   - **▶ 连播预览** 直接用素材按顺序连续播放，叠上字幕和花字，不用渲染。点某一段的缩略图从这一段开始播。
+   - 右边的 **检查** 会列出问题：镜头重复、镜头不存在或已排除、某段太短、字幕太长读不完、广告法风险词（最、第一、顶级……）、总时长和目标差太多、必用镜头没用上。
+
+- 点镜头卡片上的 ★ 设为 **必用镜头**，编排时一定会用上。
+- 只会用保留的、做过镜头理解的镜头。还没理解的镜头数量会在对话框里提示，可以先去做镜头理解。
+- 程序能改的不花钱：入点出点自动限制在镜头范围内，时长按目标自动缩放。只有必须让模型改的问题（镜头不对、有风险词、总时长差太多）才会发回给模型，最多两次；之后保留这一版，问题显示在 **检查** 里。
+- 分镜脚本按批次保存，可以从批次页上方的列表重新打开。**重新编排** 用同样的要求再生成一份。
+
 ### 提高识别准确率
 
 点页面右上角的 **热词 / 纠错表**：
@@ -381,7 +415,7 @@ py -m venv .venv
 - 素材批次（素材副本、关键帧、分析结果）在 `workspace\libraries\`。删除批次会删掉对应的文件夹，你的原文件不受影响。
 - 个人配置在 `hotwords.txt`、`corrections.txt`、`styles.json`、`config.toml`。第一次运行时从同名的 `*.example.*` 模板自动生成，已经写进 `.gitignore`，不会被提交到仓库。
 - `config.toml` 是大模型（阿里云百炼等）的地址、API key 和模型名，只有“素材成片”会用到，只用字幕功能不需要填。key 也可以不写进文件，改用环境变量 `DASHSCOPE_API_KEY`。网页上只显示 key 是否已配置，不会显示 key 本身。
-- 参考视频也在 `workspace\libraries\`；风格模板在 `workspace\templates\`（每个模板一个 JSON 文件）。
+- 参考视频也在 `workspace\libraries\`；风格模板在 `workspace\templates\`（每个模板一个 JSON 文件）。分镜脚本在各自批次文件夹的 `plans` 里。
 - 镜头理解的结果缓存在 `workspace\cache\understand\`。删掉这个文件夹只是下次要重新发给模型。
 - 程序只监听本机地址 `127.0.0.1`，同一网络里的其他设备访问不到。
 
@@ -406,7 +440,7 @@ py -m venv .venv
 
 ```
 app.py                 网页后端入口（FastAPI），只负责组装
-studio/                后端各模块：项目存储、识别、剪辑导出、素材库、镜头理解、风格模板、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
+studio/                后端各模块：项目存储、识别、剪辑导出、素材库、镜头理解、风格模板、编排成片、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
 subtitle.py            识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
 web/                   网页前端
 启动字幕工作台.bat      双击启动
