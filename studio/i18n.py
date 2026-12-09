@@ -139,6 +139,15 @@ MESSAGES = {
     "music.badType": {"zh": "只支持音频文件（mp3、m4a、wav、flac 等）", "en": "Only audio files are supported (mp3, m4a, wav, flac...)"},
     "music.unreadable": {"zh": "这个文件里没有能用的音频", "en": "This file has no usable audio"},
     "music.notFound": {"zh": "背景音乐不存在", "en": "Music file not found"},
+    # Edit suggestions
+    "review.noWords": {"zh": "还没有识别结果，先在“字幕”页生成字幕", "en": "There's no recognition result yet; generate subtitles first"},
+    "review.noLines": {"zh": "还没有字幕", "en": "There are no subtitles yet"},
+    "review.badOptions": {"zh": "检查选项不对：{detail}", "en": "Invalid review option: {detail}"},
+    "review.asking": {"zh": "{model} 正在看字幕（{n} 行）…", "en": "{model} is reading the subtitles ({n} lines)…"},
+    "review.done": {"zh": "找到 {n} 条建议（{tokens} token）", "en": "{n} suggestions ({tokens} tokens)"},
+    "review.done.one": {"en": "1 suggestion ({tokens} tokens)"},
+    "review.doneCost": {"zh": "找到 {n} 条建议（{tokens} token，约 ¥{cost}）", "en": "{n} suggestions ({tokens} tokens, about ¥{cost})"},
+    "review.doneCost.one": {"en": "1 suggestion ({tokens} tokens, about ¥{cost})"},
     # Vlog rough cut
     "vlog.notFound": {"zh": "Vlog 草稿不存在", "en": "Vlog draft not found"},
     "vlog.defaultName": {"zh": "Vlog {date}", "en": "Vlog {date}"},

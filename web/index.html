@@ -297,6 +297,31 @@
       </div>
       <label class="inline" data-i18n-title="clip.skipTitle" title="取消勾选可以回看剪掉了什么"><input type="checkbox" id="skipCuts" checked> <span data-i18n="clip.skip">播放时跳过剪掉的部分</span></label>
 
+      <!-- Edit suggestions (review.js): local rules + the text model; accepting one is an ordinary text cut -->
+      <h4><span data-i18n="ai.title">AI 建议</span> <button class="tip" data-note="noteAi">i</button></h4>
+      <p class="note hidden" id="noteAi" data-i18n="ai.note">找出可以删的地方：口头禅和结巴由本机规则找（免费）；重录、说一半、跑题由大模型读字幕来找（会产生费用，开始前先估算）。每条建议点“删掉”才会剪，和手动剪的一样，可以撤销、恢复。</p>
+      <div class="ai-opts">
+        <label class="inline"><input type="radio" name="aiMode" value="trim" checked> <span data-i18n="ai.trim">精剪：去掉重录、说一半、口头禅</span></label>
+        <label class="inline"><input type="radio" name="aiMode" value="best"> <span data-i18n="ai.best">精华：只留最好的几段，合计约</span> <input type="number" id="aiTarget" min="5" max="3600" step="5"> <span data-i18n="ai.sec">秒</span></label>
+        <input id="aiNote" class="ai-note" maxlength="200" data-i18n-placeholder="ai.notePh" placeholder="要求（可不填），比如：重点讲吃的，路上的部分可以删">
+      </div>
+      <div class="toolbar">
+        <button class="btn ghost small" id="btnAiLocal" data-i18n="ai.local" data-i18n-title="ai.localTitle" title="只用本机规则找口头禅和结巴，免费">查口头禅</button>
+        <button class="btn primary small" id="btnAiRun" data-i18n="ai.run" data-i18n-title="ai.runTitle" title="把字幕发给大模型，找重录、说一半、跑题（会产生费用，开始前先估算）">AI 检查</button>
+        <span class="hint" id="aiInfo"></span>
+      </div>
+      <div class="job hidden" id="aiJob"><div class="job-bar"><div></div></div><span></span></div>
+      <div class="ai-box hidden" id="aiBox">
+        <div class="ai-head">
+          <span id="aiSum"></span><span class="spacer"></span>
+          <button class="btn small" id="btnAiAll" data-i18n="ai.acceptAll" data-i18n-title="ai.acceptAllTitle" title="删掉所有待处理的建议（可以 Ctrl+Z 撤销）">全部删掉</button>
+          <button class="btn ghost small" id="btnAiIgnoreAll" data-i18n="ai.ignoreAll">全部忽略</button>
+          <button class="btn ghost small icon" id="btnAiClear" data-i18n-title="ai.clear" title="清空这些建议（已经删掉的内容不受影响）">✕</button>
+        </div>
+        <div class="ai-hl" id="aiHl"></div>
+        <div class="ai-list" id="aiList"></div>
+      </div>
+
       <h4><span data-i18n="clip.byText">按文字剪</span> <button class="tip" data-note="noteText">i</button></h4>
       <p class="note hidden" id="noteText" data-i18n-html="clip.noteText">点选句子（Shift 连选、Ctrl 多选），按 <code>Delete</code> 剪掉，再按一次恢复。只想剪半句，先到“字幕”页用 ✂ 拆开。</p>
       <div class="toolbar">
@@ -502,5 +527,6 @@
 <script src="templates.js"></script>
 <script src="plans.js"></script>
 <script src="vlog.js"></script>
+<script src="review.js"></script>
 </body>
 </html>

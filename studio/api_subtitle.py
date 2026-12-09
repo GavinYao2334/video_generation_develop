@@ -117,7 +117,9 @@ async def api_save(pid: str, request: Request):
         e, dur = body["edit"], float(p["meta"]["duration"])
         p["edit"] = {"cuts": clean_ranges(e.get("cuts"), dur),
                      "pause": dict(e.get("pause") or {}),
-                     "removed": clean_ranges(e.get("removed"), dur)}
+                     "removed": clean_ranges(e.get("removed"), dur),
+                     # edit suggestions (review.py) the person chose to ignore
+                     "ignored": [str(x)[:20] for x in (e.get("ignored") or [])][:5000]}
     if "style" in body:
         p["style"] = body["style"]
     if "name" in body:

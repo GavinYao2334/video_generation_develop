@@ -491,3 +491,32 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 .vc-del { border: 0; background: none; color: var(--dim); cursor: pointer; padding: 2px 6px; border-radius: 4px; }
 .vc-del:hover:not(:disabled) { color: var(--danger); background: var(--panel-2); }
 .vc-del:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Edit suggestions on the cut tab (review.js) */
+.ai-opts { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--dim); }
+.ai-opts input[type=number] { width: 64px; padding: 1px 6px; }
+.ai-opts input[type=number]:disabled { opacity: .45; }
+.ai-note { margin-top: 4px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2);
+  color: var(--text); font: inherit; font-size: 13px; }
+.ai-note:focus { outline: none; border-color: var(--accent); }
+.ai-box { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.ai-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 8px; font-size: 12px; color: var(--dim);
+  border-bottom: 1px solid var(--line); }
+.ai-hl:empty { display: none; }
+.ai-hl { padding: 4px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.ai-hl-row { padding: 3px 0; cursor: pointer; }
+.ai-hl-row b { color: var(--ok); font-weight: 600; }
+.ai-list { max-height: 240px; overflow: auto; }
+.ai-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ai-item:last-child { border-bottom: 0; }
+.ai-item .tag { flex: none; margin-top: 2px; }
+.ai-txt { flex: 1; min-width: 0; cursor: pointer; }
+.ai-txt:hover .ai-text { color: var(--accent); }
+.ai-why { color: var(--dim); font-size: 12px; }
+.ai-acts { flex: none; display: flex; gap: 4px; }
+.ai-item.cut .ai-text { color: var(--dim); text-decoration: line-through; text-decoration-color: var(--danger); }
+.ai-item.ignored { opacity: .45; }
+.tag.k-retake, .tag.k-incomplete { color: #f5a524; background: #2e2717; }
+.tag.k-offtopic, .tag.k-notbest { color: #c58af9; background: #2a2233; }
+.tag.k-filler, .tag.k-stutter { color: #7fb6ff; background: #1d2430; }
+.tc.sug:not(.cut) { text-decoration: underline wavy #f5a524; text-decoration-thickness: 1px; text-underline-offset: 4px; }

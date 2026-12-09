@@ -77,6 +77,7 @@ const state = {
   selAnchor: -1,
   range: { a: null, b: null },   // manually chosen time range (start/end) for cutting by time
   preview: null,     // range skipped temporarily while previewing (not actually cut yet)
+  review: null,      // edit suggestions saved in the project (review.js); edit.ignored lists the ignored ones
 };
 const PAUSE_DEFAULT = { on: false, min: 0.6, keep: 0.3, max: 3, override: {} };
 const video = $("#video");
@@ -180,7 +181,8 @@ async function openProject(pid, pendingJob = null) {
   state.activeIdx = -1;
   state.words = p.words || [];
   const e = p.edit || {};
-  state.edit = { cuts: e.cuts || [], pause: { ...PAUSE_DEFAULT, ...(e.pause || {}) } };
+  state.edit = { cuts: e.cuts || [], pause: { ...PAUSE_DEFAULT, ...(e.pause || {}) }, ignored: e.ignored || [] };
+  state.review = p.review || null;
   state.edit.pause.override = { ...(state.edit.pause.override || {}) };
   state.sel = new Set();
   state.range = { a: null, b: null };
@@ -193,6 +195,7 @@ async function openProject(pid, pendingJob = null) {
   history.replaceState(null, "", "#" + pid);
   fillStyleForm();
   renderCues();
+  reviewOpened(p);   // review.js
   $("#expDone").classList.toggle("hidden", !p.last_export);
   $("#expJob").classList.add("hidden");
   // Links can't send headers, so the language goes in the query string (it picks the file name suffix)
@@ -767,6 +770,7 @@ function renderEditViews() {
 
   renderSegs();
   renderRange();
+  renderReview();   // review.js: which suggestions are cut now
   if (clipVisible()) renderClip();
 }
 function fmtMin(t) {
@@ -790,6 +794,7 @@ function renderClip() {
   // With pause removal off, state.pauses only holds the seams, so those markers show alone.
   state.pauses.forEach((p) => items.push({ t: p.b - 1e-4, p }));
   items.sort((x, y) => x.t - y.t);
+  const marks = reviewMarks();   // review.js: cue index -> why a pending suggestion would cut it
   const frag = document.createDocumentFragment();
   let prevEnd = null;
   for (const it of items) {
@@ -806,10 +811,11 @@ function renderClip() {
     if (prevEnd !== null && c.start - prevEnd > 1.5) frag.appendChild(Object.assign(document.createElement("span"), { className: "para-gap" }));
     prevEnd = c.end;
     const el = document.createElement("span");
-    el.className = "tc" + (isCueCut(c) ? " cut" : "") + (state.sel.has(it.i) ? " sel" : "") + (it.i === state.activeIdx ? " playing" : "");
+    el.className = "tc" + (isCueCut(c) ? " cut" : "") + (state.sel.has(it.i) ? " sel" : "") + (it.i === state.activeIdx ? " playing" : "")
+      + (marks.has(it.i) ? " sug" : "");
     el.dataset.i = it.i;
     el.textContent = c.text;
-    el.title = fmtTime(c.start);
+    el.title = fmtTime(c.start) + (marks.has(it.i) ? " · " + marks.get(it.i) : "");
     el.onclick = (e) => selectCue(it.i, e);
     frag.appendChild(el);
     frag.appendChild(document.createTextNode(" "));
