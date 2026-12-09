@@ -48,9 +48,7 @@ async def api_fixes_start(pid: str, request: Request):
     if PR.running_job(pid):
         raise AppError("subai.busy", status=409)
     cfg = text_config()
-    lines = PR.lines_of(load_project(pid))
-    if not lines:
-        raise AppError("review.noLines")
+    lines, _, _ = PR.fix_lines(load_project(pid))   # only lines left in the cut
     lang = PR.fix_lang(await _body(request), lines)
     job = new_job("fix", pid, req_lang(request))
     run_job(job, PR.task_fix, pid, lang, cfg)

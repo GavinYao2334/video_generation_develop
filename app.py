@@ -97,7 +97,17 @@ async def http_err(_, exc: HTTPException):
     return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
 
 
-app.mount("/", StaticFiles(directory=config.ROOT / "web", html=True), name="web")
+class FreshStatic(StaticFiles):
+    """Web page files: the browser must check for a newer copy on every load (an unchanged file still comes from
+    its cache via ETag). Without this it may keep an old script next to a newer one after an update."""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", FreshStatic(directory=config.ROOT / "web", html=True), name="web")
 
 
 def main() -> None:

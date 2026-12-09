@@ -253,6 +253,7 @@
       <div class="seek-wrap">
         <!-- Zoomed in: where the shown window is in the whole video (timeline.js) -->
         <div class="tl-map hidden" id="tlMap" data-i18n-title="zoom.map" title="正在看的是整条视频里的这一段，拖动可以左右移动"><div id="tlWin"></div></div>
+        <div class="tl-ruler" id="tlRuler" data-i18n-title="zoom.ruler" title="时间刻度：点一下或按住拖动跳到那里；滚动鼠标滚轮放大缩小"></div>
         <input type="range" id="seek" min="0" max="1000" value="0" step="any">
         <!-- Vlog projects: where each joined clip starts (app.js renderSeams) -->
         <div class="seam-marks" id="seamMarks"></div>
@@ -291,7 +292,7 @@
       <div class="job hidden" id="subJob"><div class="job-bar"><div></div></div><span></span></div>
       <!-- AI proofreading and English translation (proofread.js) -->
       <div class="toolbar">
-        <button class="btn ghost small" id="btnFix" data-i18n="fix.run" data-i18n-title="fix.runTitle" title="让大模型根据上下文找识别错的字（会产生费用，开始前先估算）">AI 纠错</button>
+        <button class="btn ghost small" id="btnFix" data-i18n="fix.run" data-i18n-title="fix.runTitle" title="让大模型根据上下文找识别错的字，只查没剪掉的行（会产生费用，开始前先估算）">AI 纠错</button>
         <select id="fixLang" class="small hidden" data-i18n-title="fix.langTitle" title="检查哪种字幕">
           <option value="both" data-i18n="fix.langBoth">中英都查</option>
           <option value="zh" data-i18n="fix.langZh">只查中文</option>
@@ -300,7 +301,7 @@
         <button class="btn ghost small" id="btnTranslate" data-i18n="trans.run" data-i18n-title="trans.runTitle" title="让大模型把字幕翻成英文：只翻没剪掉的、还没有英文或中文改过的行（会产生费用，开始前先估算）">翻译成英文</button>
         <button class="tip" data-note="noteSubAi">i</button>
       </div>
-      <p class="note hidden" id="noteSubAi" data-i18n="subai.note">AI 纠错：大模型读整篇字幕，按上下文找出识别错的字（同音字、地名店名等），一条条列出来，点“改”才会改。翻译成英文：把没剪掉的字幕逐行翻成英文，之后在“样式”里选显示中文、英文还是中英双语。两个都会产生费用，开始前先估算。</p>
+      <p class="note hidden" id="noteSubAi" data-i18n="subai.note">AI 纠错：大模型读没剪掉的字幕（剪掉的行不发，省钱），按上下文找出识别错的字（同音字、地名店名等），一条条列出来，点“改”才会改。翻译成英文：把没剪掉的字幕逐行翻成英文，之后在“样式”里选显示中文、英文还是中英双语。两个都会产生费用，开始前先估算。</p>
       <div class="job hidden" id="subAiJob"><div class="job-bar"><div></div></div><span></span></div>
       <div class="ai-box hidden" id="fixBox">
         <div class="ai-head">

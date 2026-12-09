@@ -188,7 +188,8 @@ async function runFix() {
     await saveNow();   // the model reads the saved subtitles
     const est = await api(`/api/projects/${pid}/fixes/estimate`, { json: { lang } });
     if (fixItems().some((f) => fixState(f) === "open" && !fixIgnored(f)) && !confirm(tr("fix.replaceConfirm"))) return;
-    if (!confirm(tr("fix.confirm" + (lang === "zh" ? "" : lang === "en" ? "En" : "Both"), estText(est)))) return;
+    const skip = est.skipped ? tr("fix.skipCut", { n: est.skipped }) : "";   // cut lines are not sent
+    if (!confirm(tr("fix.confirm" + (lang === "zh" ? "" : lang === "en" ? "En" : "Both"), estText(est)) + skip)) return;
     const job = await api(`/api/projects/${pid}/fixes`, { json: { lang } });
     await followSubAi(pid, job.id, "fix");
   } catch (e) {

@@ -45,6 +45,19 @@ def lines_of(p: dict) -> list[dict]:
             if str(c["text"]).strip() or str(c.get("en") or "").strip()]
 
 
+def fix_lines(p: dict) -> tuple[list[dict], list[int], int]:
+    """Lines to proofread: only those left in the cut (cut lines never show, so checking them is wasted money).
+    Returns the lines, their 1-based numbers among all lines, and how many cut lines were skipped."""
+    lines = lines_of(p)
+    if not lines:
+        raise AppError("review.noLines")
+    cut = RV.cut_lines(p, lines)
+    keep = [k for k in range(len(lines)) if k not in cut]
+    if not keep:
+        raise AppError("fix.allCut")
+    return [lines[k] for k in keep], [k + 1 for k in keep], len(cut)
+
+
 def terms() -> str:
     """Proper nouns from the hotword list: the model may correct near-sounding words back to these."""
     words = core.load_hotwords(ROOT / "hotwords.txt").split()[:TERMS_MAX]
@@ -173,9 +186,7 @@ def task_fix(job: dict, pid: str, lang: str, cfg: dict) -> None:
     """job["result"] = number of suggestions; they are saved in project["fixes"]."""
     ui = job["lang"]
     p = load_project(pid)
-    lines = lines_of(p)
-    if not lines:
-        raise AppError("review.noLines")
+    lines, nums, _ = fix_lines(p)
     usage = Usage(cfg)
     say(job, "fix.asking", n=len(lines), model=cfg["model"])
     job["progress"] = 0.1
@@ -187,7 +198,7 @@ def task_fix(job: dict, pid: str, lang: str, cfg: dict) -> None:
             continue
         seen.add((f.n, f.lang, f.wrong))
         c = lines[f.n - 1]
-        items.append({"id": f"f{tag}{len(items)}", "lang": f.lang, "n": f.n, "a": c["start"], "b": c["end"],
+        items.append({"id": f"f{tag}{len(items)}", "lang": f.lang, "n": nums[f.n - 1], "a": c["start"], "b": c["end"],
                       "line": str(c["text"] if f.lang == "zh" else c.get("en") or ""),
                       "wrong": f.wrong, "right": f.right, "reason": f.reason.strip()})
     fx = {"lang": lang, "model": cfg["model"], "created": time.time(), "usage": usage.as_dict(), "items": items}
@@ -313,10 +324,9 @@ def task_translate(job: dict, pid: str, mode: str, cfg: dict) -> None:
 def estimate(pid: str, kind: str, body: dict, cfg: dict) -> dict:
     p = load_project(pid)
     u = Usage(cfg)
+    skipped = 0
     if kind == "fix":
-        lines = lines_of(p)
-        if not lines:
-            raise AppError("review.noLines")
+        lines, _, skipped = fix_lines(p)
         lang = fix_lang(body, lines)
         zh = sum(len(str(c["text"])) for c in lines)
         en = sum(len(str(c.get("en") or "")) for c in lines) if lang != "zh" else 0
@@ -333,5 +343,5 @@ def estimate(pid: str, kind: str, body: dict, cfg: dict) -> dict:
         u.prompt = round(n_batches * (450 + 2 * len(terms())) + ctx * (0.75 * avg + 8))
         u.completion = round(15 + len(todo) * (1.2 * avg + 10))
         n = len(todo)
-    return {"lines": n, "prompt": u.prompt, "completion": u.completion, "cost": u.as_dict()["cost"],
+    return {"lines": n, "skipped": skipped, "prompt": u.prompt, "completion": u.completion, "cost": u.as_dict()["cost"],
             "model": cfg["model"]}

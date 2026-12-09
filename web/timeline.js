@@ -1,6 +1,6 @@
 /* Seek bar zoom and frame-accurate editing.
    The seek bar, the cut strip under it, the clip seam ticks and the selected range all show one window of the video,
-   tl.a..tl.b (source seconds). The wheel over the bar zooms around the mouse; Shift+wheel, a sideways swipe or the
+   tl.a..tl.b (source seconds), with a time ruler above it. The wheel over the bar zooms around the mouse; Shift+wheel, a sideways swipe or the
    overview line above the bar pans; while the video plays the window pages along with the playhead.
    Fine edits land on whole frames, rounded the same way as the export (cutting.keep_segments), so the frame you
    pick is the frame that gets cut. */
@@ -88,13 +88,14 @@ function renderTimeline() {
   placeRangeMark();
   updateTransport();   // app.js
 }
-/** Red cut marks, clip seam ticks, frame ticks, the overview line and the zoom buttons */
+/** Red cut marks, clip seam ticks, the time ruler, frame ticks, the overview line and the zoom buttons */
 function renderBarMarks() {
   $("#cutMarks").innerHTML = state.removed.map(([a, b]) => {
     const s = tlSpan(a, b);
     return s && `<div style="${s}"></div>`;
   }).join("");
   renderSeams();   // app.js
+  renderRuler();
   renderZoomUi();
 }
 /** The selected range (blue); a side cut off by the window edge is drawn open */
@@ -126,6 +127,66 @@ function renderZoomUi() {
     strip.style.backgroundPosition = `${(Math.ceil(tl.a * f - 1e-6) / f - tl.a) / w * strip.clientWidth}px 0`;
   } else strip.style.backgroundImage = "";
 }
+
+// ---------------------------------------------------------------------------
+// Time ruler above the bar
+// ---------------------------------------------------------------------------
+const RULER_LABEL_PX = 80;   // labelled ticks at least this far apart
+const RULER_TICK_PX = 8;     // small ticks at least this far apart
+
+/** Tick spacings to choose from, seconds: whole-frame steps that divide a second, then round seconds and minutes */
+function rulerSteps() {
+  const f = projFps(), F = f && Math.abs(f - Math.round(f)) < 0.01 ? Math.round(f) : 0, out = [];
+  if (F) { for (const n of [1, 2, 3, 5, 6, 10, 12, 15]) if (n < F && F % n === 0) out.push(n / F); }
+  else out.push(0.1, 0.2, 0.5);
+  return out.concat([1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200]);
+}
+/** "00:03" on whole seconds ("1:02:03" past an hour); between them the frame within the second ("15f") */
+function rulerLabel(t) {
+  const s = Math.round(t * 1000) / 1000, n = Math.round(s), pad = (x) => String(x).padStart(2, "0");
+  if (Math.abs(s - n) > 1e-6) {
+    const f = projFps();
+    return f && Math.abs(f - Math.round(f)) < 0.01 ? Math.round((s - Math.floor(s)) * f) + "f"
+      : `${pad(Math.floor(s / 60) % 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+  }
+  const h = Math.floor(n / 3600);
+  return (h || tlDur() >= 3600 ? h + ":" : "") + pad(Math.floor(n / 60) % 60) + ":" + pad(n % 60);
+}
+function renderRuler() {
+  const box = $("#tlRuler"), px = box.clientWidth / ((tl.b - tl.a) || 1);
+  if (!box.clientWidth || !(tl.b > tl.a)) { box.innerHTML = ""; return; }
+  const steps = rulerSteps();
+  const major = steps.find((s) => s * px >= RULER_LABEL_PX) || steps[steps.length - 1];
+  // Small ticks: the finest step that divides the labelled one and still leaves room between ticks
+  const minor = steps.find((s) => s < major - 1e-9 && s * px >= RULER_TICK_PX && Math.abs(major / s - Math.round(major / s)) < 1e-6);
+  const left = (t) => `left:${(tlPos(t) * 100).toFixed(3)}%`, html = [];
+  if (minor) {
+    for (let k = Math.ceil(tl.a / minor - 1e-6); k * minor <= tl.b + 1e-9; k++) {
+      const r = k * minor / major;
+      if (Math.abs(r - Math.round(r)) > 1e-6) html.push(`<i style="${left(k * minor)}"></i>`);
+    }
+  }
+  for (let k = Math.ceil(tl.a / major - 1e-6); k * major <= tl.b + 1e-9; k++) {
+    html.push(`<i class="mj" style="${left(k * major)}"></i><span style="${left(k * major)}">${rulerLabel(k * major)}</span>`);
+  }
+  box.innerHTML = html.join("");
+}
+
+// Click or drag on the ruler: jump there
+$("#tlRuler").addEventListener("mousedown", (e) => {
+  if (!state.project || e.button !== 0) return;
+  e.preventDefault();
+  tl.busy = true;
+  const go = (ev) => { video.currentTime = Math.min(video.duration || tlDur(), tlTimeAt(ev.clientX)); };
+  const up = () => {
+    tl.busy = false;
+    document.removeEventListener("mousemove", go);
+    document.removeEventListener("mouseup", up);
+  };
+  go(e);
+  document.addEventListener("mousemove", go);
+  document.addEventListener("mouseup", up);
+});
 
 // ---------------------------------------------------------------------------
 // Dragging the end of a red mark

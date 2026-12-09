@@ -157,6 +157,8 @@ MESSAGES = {
     "subai.busy": {"zh": "上一个纠错或翻译还没完成，请稍等", "en": "The previous proofread or translation is still running; please wait"},
     "fix.badLang": {"zh": "纠错的语言只能是中文、英文或两种都查", "en": "Proofreading language must be Chinese, English or both"},
     "fix.noEn": {"zh": "还没有英文字幕，先点“翻译成英文”", "en": "There are no English subtitles yet; translate first"},
+    "fix.allCut": {"zh": "字幕全都剪掉了，没有要检查的行（剪掉的行不查）",
+                   "en": "Every subtitle line is cut; there is nothing to proofread (cut lines are skipped)"},
     "fix.asking": {"zh": "{model} 正在校对字幕（{n} 行）…", "en": "{model} is proofreading the subtitles ({n} lines)…"},
     "fix.done": {"zh": "找到 {n} 处可能的错字（{tokens} token）", "en": "{n} possible mistakes ({tokens} tokens)"},
     "fix.done.one": {"en": "1 possible mistake ({tokens} tokens)"},
