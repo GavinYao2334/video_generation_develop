@@ -251,16 +251,23 @@
       <button class="btn icon" id="btnPlay" data-i18n-title="player.play" title="播放/暂停 (空格)">▶</button>
       <span class="time" id="timeNow">00:00.00</span>
       <div class="seek-wrap">
-        <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+        <!-- Zoomed in: where the shown window is in the whole video (timeline.js) -->
+        <div class="tl-map hidden" id="tlMap" data-i18n-title="zoom.map" title="正在看的是整条视频里的这一段，拖动可以左右移动"><div id="tlWin"></div></div>
+        <input type="range" id="seek" min="0" max="1000" value="0" step="any">
         <!-- Vlog projects: where each joined clip starts (app.js renderSeams) -->
         <div class="seam-marks" id="seamMarks"></div>
         <!-- Strip under the seek bar: red = cut parts, blue = manually selected range; drag here to select a range -->
-        <div class="cut-strip" id="cutStrip" data-i18n-title="player.strip" title="按住拖动选一段要剪的区间；点红条选中已剪的片段">
+        <div class="cut-strip" id="cutStrip" data-i18n-title="player.strip" title="按住拖动选一段要剪的区间；拖红条的两端可以微调剪辑点（放大后能精确到帧）；点红条选中已剪的片段">
           <div class="cut-marks" id="cutMarks"></div>
           <div class="range-mark hidden" id="rangeMark"></div>
         </div>
       </div>
       <span class="time dim" id="timeDur">00:00.00</span>
+      <div class="zoom-ctl">
+        <button class="btn icon small" id="btnZoomOut" data-i18n-title="zoom.out" title="缩小时间轴（-）" disabled>−</button>
+        <button class="btn ghost small" id="btnZoomFit" data-i18n="zoom.all" data-i18n-title="zoom.fit" title="显示整条视频（0）" disabled>全部</button>
+        <button class="btn icon small" id="btnZoomIn" data-i18n-title="zoom.in" title="放大时间轴（+）。也可以在进度条上滚动鼠标滚轮，Shift+滚轮左右移动">+</button>
+      </div>
       <button class="btn ghost" id="btnExact" data-i18n="player.exact" data-i18n-title="player.exactTitle" title="用导出时同样的引擎渲染当前画面">精确预览</button>
     </div>
   </section>
@@ -361,7 +368,7 @@
       </div>
 
       <h4><span data-i18n="clip.byTime">按时间剪</span> <button class="tip" data-note="noteRange">i</button></h4>
-      <p class="note hidden" id="noteRange" data-i18n-html="clip.noteRange">播放到要剪的开头按 <code>I</code>，到结尾按 <code>O</code>，再按 <code>Delete</code> 剪掉；也可以在进度条下方的细条上按住拖动选一段。选中已剪的片段再按 <code>Delete</code> 就恢复。</p>
+      <p class="note hidden" id="noteRange" data-i18n-html="clip.noteRange">播放到要剪的开头按 <code>I</code>，到结尾按 <code>O</code>，再按 <code>Delete</code> 剪掉；也可以在进度条下方的细条上按住拖动选一段。选中已剪的片段再按 <code>Delete</code> 就恢复。<br>要精确到帧：在进度条上滚动鼠标滚轮放大时间轴（也可以按 <code>+</code> <code>-</code>，<code>0</code> 回到整条），按 <code>,</code> <code>.</code> 一帧一帧移动，<code>I</code> 和 <code>O</code> 都包含当前这一帧；拖红条的两端可以逐帧挪动剪辑点。</p>
       <div class="toolbar">
         <button class="btn ghost small" id="btnIn" data-i18n="clip.in" data-i18n-title="clip.inTitle" title="把当前位置设为开头 (I)">设开头 I</button>
         <button class="btn ghost small" id="btnOut" data-i18n="clip.out" data-i18n-title="clip.outTitle" title="把当前位置设为结尾 (O)">设结尾 O</button>
@@ -562,6 +569,7 @@
 <div class="toast hidden" id="toast"></div>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
+<script src="timeline.js"></script>
 <script src="library.js"></script>
 <script src="templates.js"></script>
 <script src="plans.js"></script>

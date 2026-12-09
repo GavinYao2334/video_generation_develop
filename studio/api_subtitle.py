@@ -18,7 +18,7 @@ import subtitle as core
 
 from .asr import MODEL_STATE, cues_from_words, task_transcribe
 from .config import ROOT
-from .cutting import cut_suffix, is_cut, keep_segments, remap_cues, task_export
+from .cutting import cut_suffix, is_cut, keep_segments, project_fps, remap_cues, task_export
 from .i18n import AppError, req_lang
 from .jobs import JOBS, new_job, run_job
 from .media import needs_proxy, probe, qsv_available
@@ -87,6 +87,7 @@ async def api_upload(request: Request, name: str):
 @router.get("/api/projects/{pid}")
 def api_project(pid: str):
     p = load_project(pid)
+    project_fps(p)   # older projects never stored the frame rate; the seek bar needs it to step and cut on whole frames
     # Include per-character timestamps (start/end only); the front end uses them to find pauses
     wf = pdir(pid) / "words.json"
     if wf.exists():

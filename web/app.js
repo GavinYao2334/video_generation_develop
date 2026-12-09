@@ -176,6 +176,7 @@ async function loadProjects() {
 async function openProject(pid, pendingJob = null) {
   const p = await api(`/api/projects/${pid}`);
   state.project = p;
+  tlReset();   // timeline.js: show the whole video
   state.cues = p.cues || [];
   state.style = { ...p.style };
   state.history = [];
@@ -408,12 +409,13 @@ const seek = $("#seek");
 let seeking = false;
 function updateTransport() {
   if (!state.project) return;
+  tlFollow();   // timeline.js: keep the playhead inside the zoomed window
   $("#timeNow").textContent = fmtTime(video.currentTime);
   $("#timeDur").textContent = fmtTime(video.duration || state.project.meta.duration);
-  if (!seeking && video.duration) seek.value = (video.currentTime / video.duration) * 1000;
+  if (!seeking) seek.value = tlPos(video.currentTime) * 1000;
   $("#btnPlay").textContent = video.paused ? "▶" : "❚❚";
 }
-seek.oninput = () => { seeking = true; if (video.duration) video.currentTime = (seek.value / 1000) * video.duration; };
+seek.oninput = () => { seeking = true; video.currentTime = Math.min(video.duration || Infinity, tl.a + seek.value / 1000 * (tl.b - tl.a)); };
 seek.onchange = () => { seeking = false; seek.blur(); };
 $("#btnPlay").onclick = togglePlay;
 video.onclick = togglePlay;
@@ -442,6 +444,12 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") { state.sel.clear(); updateSelClasses(); clearRange(); return; }
+  // , . = one frame back / forward; + - zoom the seek bar, 0 shows the whole video (timeline.js). By key position,
+  // so they also work with a Chinese input method on
+  if (e.code === "Comma" || e.code === "Period") { e.preventDefault(); stepFrame(e.code === "Comma" ? -1 : 1); return; }
+  if (e.code === "Equal" || e.code === "NumpadAdd") { e.preventDefault(); tlZoomKey(1 / TL_STEP); return; }
+  if (e.code === "Minus" || e.code === "NumpadSubtract") { e.preventDefault(); tlZoomKey(TL_STEP); return; }
+  if (e.code === "Digit0" || e.code === "Numpad0") { e.preventDefault(); tlFit(); return; }
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
   if (e.key === "ArrowLeft") { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - (e.shiftKey ? 0.1 : 1)); }
   if (e.key === "ArrowRight") { e.preventDefault(); video.currentTime += e.shiftKey ? 0.1 : 1; }
@@ -795,12 +803,14 @@ function vlogClips() {
 
 /** Yellow ticks on the seek bar where each joined clip starts (hover for its name) */
 function renderSeams() {
-  const box = $("#seamMarks"), clips = vlogClips(), dur = state.project.meta.duration;
+  const box = $("#seamMarks"), clips = vlogClips();
   box.innerHTML = "";
-  if (clips.length < 2 || !dur) return;
+  if (clips.length < 2) return;
   clips.slice(1).forEach((c, k) => {
+    const x = tlPos(c.start);   // timeline.js: place in the (zoomed) window
+    if (x < 0 || x > 1) return;
     const el = document.createElement("div");
-    el.style.left = (c.start / dur * 100).toFixed(3) + "%";
+    el.style.left = (x * 100).toFixed(3) + "%";
     el.title = tr("clip.seam", { k: k + 2, name: c.name, t: fmtMin(c.start) });
     box.appendChild(el);
   });
@@ -810,9 +820,7 @@ function renderSeams() {
 function renderEditViews() {
   if (!state.project) return;
   const dur = state.project.meta.duration;
-  renderSeams();
-  $("#cutMarks").innerHTML = state.removed.map(([a, b]) =>
-    `<div style="left:${(a / dur * 100).toFixed(3)}%;width:${((b - a) / dur * 100).toFixed(3)}%"></div>`).join("");
+  renderBarMarks();   // timeline.js: red marks and seam ticks on the seek bar
 
   const cutLen = state.removed.reduce((n, [a, b]) => n + (b - a), 0);
   const nCut = state.cues.filter(isCueCut).length;
@@ -1042,7 +1050,8 @@ function setRange(a, b) {
 }
 function setRangeEnd(which) {
   if (!state.project) return;
-  const t = video.currentTime;
+  // On whole frames, both including the frame on screen: I starts the range at its start, O ends it after it
+  const f = projFps(), t = f ? (frameAt(video.currentTime) + (which === "b" ? 1 : 0)) / f : video.currentTime;
   let { a, b } = state.range;
   if (which === "a") { a = t; if (b !== null && b <= a) b = null; }
   else { b = t; if (a !== null && a >= b) a = null; }
@@ -1057,7 +1066,7 @@ function rangeIsCut() {
 function toggleRangeCut() {
   if (!rangeReady()) return toast(tr("toast.rangeFirst"), true);
   const { a, b } = state.range;
-  if (b - a < 0.04) return toast(tr("toast.rangeShort"), true);
+  if (b - a < (projFps() ? 0.5 / projFps() : 0.04)) return toast(tr("toast.rangeShort"), true);   // one frame is enough
   snapshot();
   const restore = rangeIsCut();
   state.edit.cuts = restore ? mergeRanges(subtractRange(state.edit.cuts, a, b)) : mergeRanges([...state.edit.cuts, [a, b]]);
@@ -1069,22 +1078,14 @@ function toggleRangeCut() {
 
 function renderRange() {
   if (!state.project) return;
-  const dur = state.project.meta.duration, { a, b } = state.range;
-  const mark = $("#rangeMark");
-  mark.classList.toggle("hidden", a === null && b === null);
-  if (a !== null || b !== null) {
-    const x = a ?? b, y = b ?? a;
-    mark.style.left = (x / dur * 100).toFixed(3) + "%";
-    mark.style.width = ((y - x) / dur * 100).toFixed(3) + "%";
-    mark.classList.toggle("open-end", b === null);
-    mark.classList.toggle("open-start", a === null);
-  }
+  const { a, b } = state.range, f = projFps();
+  placeRangeMark();   // timeline.js
   const info = $("#rangeInfo");
   const ready = rangeReady();
   if (ready) {
     const cut = rangeIsCut();
     info.innerHTML = tr("range.info", { a: fmtTime(a), b: fmtTime(b), len: (b - a).toFixed(2) }) +
-      tr(cut ? "range.infoCut" : "range.infoUncut");
+      (f ? tr("range.frames", { n: Math.round((b - a) * f) }) : "") + tr(cut ? "range.infoCut" : "range.infoUncut");
     $("#btnRangeCut").textContent = tr(cut ? "clip.rangeRestore" : "clip.rangeCut");
   } else {
     info.textContent = a !== null ? tr("range.startOnly", { t: fmtTime(a) }) :
@@ -1121,29 +1122,37 @@ function renderSegs() {
   }));
 }
 
-// Strip under the seek bar: drag = select a range; click a red mark = select that cut piece; click empty space = seek
+// Strip under the seek bar: drag = select a range; drag the end of a red mark = move that end of the cut, on whole frames
+// (timeline.js); click a red mark = select that cut piece; click empty space = seek
 (() => {
   const strip = $("#cutStrip");
-  let start = null, startX = 0;
-  const timeAt = (x) => {
-    const r = strip.getBoundingClientRect(), dur = state.project.meta.duration;
-    return Math.min(dur, Math.max(0, (x - r.left) / r.width * dur));
-  };
+  strip.addEventListener("mousemove", (e) => {
+    if (!e.buttons) strip.style.cursor = state.project && cutEdgeAt(e.clientX) ? "ew-resize" : "";
+  });
   strip.addEventListener("mousedown", (e) => {
     if (!state.project || e.button !== 0) return;
     e.preventDefault();
-    start = timeAt(e.clientX); startX = e.clientX;
+    const start = frameEdge(tlTimeAt(e.clientX)), startX = e.clientX, edge = cutEdgeAt(e.clientX);
+    let moved = false, base = null;
+    tl.busy = true;   // the zoomed window stays put while dragging
     const move = (ev) => {
-      if (Math.abs(ev.clientX - startX) < 3) return;
-      const t = timeAt(ev.clientX);
-      setRange(Math.min(start, t), Math.max(start, t));
-      video.currentTime = t;
+      if (!moved && Math.abs(ev.clientX - startX) < 3) return;
+      if (!moved && edge) { snapshot(); base = bakeCutPiece(edge.seg); }
+      moved = true;
+      const t = frameEdge(tlTimeAt(ev.clientX));
+      if (edge) dragCutEdge(edge, t, base);
+      else {
+        setRange(Math.min(start, t), Math.max(start, t));
+        video.currentTime = t;
+      }
     };
-    const up = (ev) => {
+    const up = () => {
+      tl.busy = false;
       document.removeEventListener("mousemove", move);
       document.removeEventListener("mouseup", up);
-      if (Math.abs(ev.clientX - startX) >= 3) {
-        if (!clipVisible()) $('.tab[data-tab="clip"]').click();
+      if (moved) {
+        if (edge) afterEdit();
+        else if (!clipVisible()) $('.tab[data-tab="clip"]').click();
         return;
       }
       const seg = state.cutsMerged.find(([a, b]) => start >= a && start <= b);
