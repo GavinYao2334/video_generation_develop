@@ -78,6 +78,7 @@ const state = {
   range: { a: null, b: null },   // manually chosen time range (start/end) for cutting by time
   preview: null,     // range skipped temporarily while previewing (not actually cut yet)
   review: null,      // edit suggestions saved in the project (review.js); edit.ignored lists the ignored ones
+  fixes: null,       // proofreading suggestions saved in the project (proofread.js)
 };
 const PAUSE_DEFAULT = { on: false, min: 0.6, keep: 0.3, max: 3, override: {} };
 const video = $("#video");
@@ -183,6 +184,7 @@ async function openProject(pid, pendingJob = null) {
   const e = p.edit || {};
   state.edit = { cuts: e.cuts || [], pause: { ...PAUSE_DEFAULT, ...(e.pause || {}) }, ignored: e.ignored || [] };
   state.review = p.review || null;
+  state.fixes = p.fixes || null;
   state.edit.pause.override = { ...(state.edit.pause.override || {}) };
   state.sel = new Set();
   state.range = { a: null, b: null };
@@ -196,6 +198,7 @@ async function openProject(pid, pendingJob = null) {
   fillStyleForm();
   renderCues();
   reviewOpened(p);   // review.js
+  proofreadOpened(p);   // proofread.js
   $("#expDone").classList.toggle("hidden", !p.last_export);
   $("#expJob").classList.add("hidden");
   // Links can't send headers, so the language goes in the query string (it picks the file name suffix)
@@ -328,10 +331,14 @@ function renderOverlay() {
   if (idx !== state.activeIdx) setActive(idx);
   const cue = state.cues[idx];
   // Skip redrawing when text, style and size are unchanged (this runs every frame during playback)
-  const key = cue ? JSON.stringify([cue.text, state.style, R.w, R.h]) : "";
+  const key = cue ? JSON.stringify([cue.text, cue.en, state.style, R.w, R.h]) : "";
   if (key === renderOverlay.lastKey) return;
   renderOverlay.lastKey = key;
-  if (!cue || !cue.text.trim()) { ov.innerHTML = ""; return; }
+  // Rows to show, as write_ass does: Chinese lines, then the English line (own size, may wrap)
+  const lang = state.style.lang || "zh", rows = [];
+  if (cue && lang !== "en" && cue.text.trim()) cue.text.trim().split("\n").forEach((t) => rows.push({ t, en: false }));
+  if (cue && lang !== "zh" && (cue.en || "").trim()) rows.push({ t: cue.en.trim(), en: true });
+  if (!rows.length) { ov.innerHTML = ""; return; }
 
   const st = state.style, { w, h } = state.project.meta;
   const short = Math.min(w, h);
@@ -345,16 +352,20 @@ function renderOverlay() {
   const wrap = document.createElement("div");
   wrap.className = "sub-wrap";
   Object.assign(wrap.style, { left: marginLR * s + "px", right: marginLR * s + "px", bottom: marginV * s + "px" });
-  const lines = cue.text.split("\n");
-  lines.forEach((ln, i) => {
+  const fsEn = Math.round(fs * (st.en_scale ?? 0.7));
+  rows.forEach(({ t: ln, en }) => {
+    const row = document.createElement("div");
+    row.className = "sub-row" + (en ? " en" : "");
     const span = document.createElement("span");
     span.className = "sub-line";
     span.textContent = ln;
+    const size = en ? fsEn : fs;
+    row.style.lineHeight = size * s + "px";
     Object.assign(span.style, {
       fontFamily: `"${st.font}"`,
       fontWeight: st.bold ? 700 : 400,
-      fontSize: fs * fontScale(st.font, st.bold) * s + "px",
-      lineHeight: fs * s + "px",
+      fontSize: size * fontScale(st.font, st.bold) * s + "px",
+      lineHeight: size * s + "px",
       color: st.color,
       letterSpacing: (st.spacing || 0) * s + "px",
     });
@@ -376,8 +387,8 @@ function renderOverlay() {
       }
       span.style.textShadow = sh.join(",");
     }
-    wrap.appendChild(span);
-    if (i < lines.length - 1) wrap.appendChild(document.createElement("br"));
+    row.appendChild(span);
+    wrap.appendChild(row);
   });
   ov.replaceChildren(wrap);
 }
@@ -481,11 +492,14 @@ function renderCues() {
   $("#btnTranscribe").textContent = tr(state.cues.length ? "subs.regenerate" : "subs.generate");
   state.sel.clear();               // cues changed, so the cut-tab selection is stale
   recomputeEdit();
+  const fixes = fixMarks();        // proofread.js: cue index -> pending proofreading suggestions
+  const showEn = (state.style.lang || "zh") !== "zh" || hasEnglish();
   state.cues.forEach((c, i) => {
     const el = document.createElement("div");
     el.className = "cue" + (i === state.activeIdx ? " active" : "") + (displayLen(c.text) > max ? " long" : "")
-      + (isCueCut(c) ? " cut" : "");
+      + (isCueCut(c) ? " cut" : "") + (fixes.has(i) ? " has-fix" : "");
     if (isCueCut(c)) el.title = tr("cue.cutTitle");
+    else if (fixes.has(i)) el.title = tr("cue.fixTitle") + "\n" + fixes.get(i);
     el.dataset.idx = i;
     el.innerHTML = `
       <div class="cue-idx">${i + 1}</div>
@@ -505,8 +519,10 @@ function renderCues() {
       <textarea rows="1" spellcheck="false"></textarea>`;
     const ta = $("textarea", el);
     ta.value = c.text;
+    if (showEn) el.appendChild(enInput(c));
     box.appendChild(el);
     autoSize(ta);
+    if (showEn) autoSize($(".en-ta", el));
 
     el.addEventListener("click", (e) => {
       if (e.target.closest("input,textarea,button")) return;
@@ -540,6 +556,39 @@ function renderCues() {
     $$("button", el).forEach((b) => b.addEventListener("click", () => cueAction(b.dataset.act, i, ta)));
   });
   renderEditViews();
+  renderFixes();   // proofread.js
+}
+
+/** The English line under a subtitle line. Typing in it counts as translating the current Chinese (en_from). */
+function enInput(c) {
+  const ta = document.createElement("textarea");
+  ta.className = "en-ta";
+  ta.rows = 1;
+  ta.spellcheck = true;
+  ta.lang = "en";
+  ta.value = c.en || "";
+  ta.placeholder = tr("cue.enPh");
+  const stale = () => !!(c.en || "").trim() && c.en_from !== c.text;
+  ta.classList.toggle("stale", stale());
+  ta.title = stale() ? tr("cue.enStale") : tr("cue.en");
+  ta.dataset.from = c.en_from || "";
+  ta.addEventListener("focus", () => { ta.dataset.before = ta.value; if (video.paused) video.currentTime = c.start + 0.01; });
+  ta.addEventListener("input", () => {
+    c.en = ta.value;
+    c.en_from = c.text;
+    ta.classList.remove("stale");
+    autoSize(ta);
+    scheduleSave();
+  });
+  ta.addEventListener("change", () => {
+    // Record an undo point once an English edit is finished (blur)
+    if (ta.dataset.before !== ta.value) {
+      const cur = [c.en, c.en_from];
+      c.en = ta.dataset.before; c.en_from = ta.dataset.from; snapshot(); [c.en, c.en_from] = cur;
+      ta.dataset.from = c.en_from;
+    }
+  });
+  return ta;
 }
 
 function cueAction(act, i, ta) {
@@ -551,12 +600,17 @@ function cueAction(act, i, ta) {
   if (act === "insert") {
     const nxt = state.cues[i + 1];
     const start = c.end, end = nxt ? Math.max(start + 0.5, Math.min(nxt.start, start + 2)) : start + 2;
-    state.cues.splice(i + 1, 0, { start, end, text: tr("cue.new") });
+    state.cues.splice(i + 1, 0, { start, end, text: tr("cue.new"), en: "" });
   }
   if (act === "merge") {
     const nxt = state.cues[i + 1];
     if (!nxt) return toast(tr("toast.lastLine"));
+    const fresh = (x) => !(x.en || "").trim() || x.en_from === x.text;
+    const en = [c.en, nxt.en].map((x) => (x || "").trim()).filter(Boolean).join(" ");
+    const wasFresh = fresh(c) && fresh(nxt);
     c.text = (c.text + nxt.text).replace(/\s+/g, " ");
+    c.en = en;
+    c.en_from = en && wasFresh ? c.text : "";
     c.end = nxt.end;
     state.cues.splice(i + 1, 1);
   }
@@ -566,8 +620,9 @@ function cueAction(act, i, ta) {
     // Estimate the split time from the character ratio
     const ratio = displayLen(c.text.slice(0, pos)) / displayLen(c.text);
     const mid = c.start + (c.end - c.start) * ratio;
-    state.cues.splice(i + 1, 0, { start: mid, end: c.end, text: c.text.slice(pos).trim() });
+    state.cues.splice(i + 1, 0, { start: mid, end: c.end, text: c.text.slice(pos).trim(), en: "" });
     c.text = c.text.slice(0, pos).trim();
+    if (c.en) { c.en = ""; c.en_from = ""; toast(tr("toast.splitEn")); }
     c.end = mid;
   }
   renderCues();
@@ -733,10 +788,29 @@ function recomputeEdit() {
   state.removed = out;
 }
 
+/** Clips a vlog project was joined from, with their place in the joined video ([] for other projects) */
+function vlogClips() {
+  return (state.project && state.project.vlog && state.project.vlog.clips) || [];
+}
+
+/** Yellow ticks on the seek bar where each joined clip starts (hover for its name) */
+function renderSeams() {
+  const box = $("#seamMarks"), clips = vlogClips(), dur = state.project.meta.duration;
+  box.innerHTML = "";
+  if (clips.length < 2 || !dur) return;
+  clips.slice(1).forEach((c, k) => {
+    const el = document.createElement("div");
+    el.style.left = (c.start / dur * 100).toFixed(3) + "%";
+    el.title = tr("clip.seam", { k: k + 2, name: c.name, t: fmtMin(c.start) });
+    box.appendChild(el);
+  });
+}
+
 /** Everything cut-related on screen: red marks on the seek bar, cut-tab transcript, stats, the "cut" tags on the subtitle tab */
 function renderEditViews() {
   if (!state.project) return;
   const dur = state.project.meta.duration;
+  renderSeams();
   $("#cutMarks").innerHTML = state.removed.map(([a, b]) =>
     `<div style="left:${(a / dur * 100).toFixed(3)}%;width:${((b - a) / dur * 100).toFixed(3)}%"></div>`).join("");
 
@@ -794,10 +868,24 @@ function renderClip() {
   // With pause removal off, state.pauses only holds the seams, so those markers show alone.
   state.pauses.forEach((p) => items.push({ t: p.b - 1e-4, p }));
   items.sort((x, y) => x.t - y.t);
-  const marks = reviewMarks();   // review.js: cue index -> why a pending suggestion would cut it
+  // Vlog projects: a divider where each joined clip starts
+  const clips = vlogClips();
+  if (clips.length > 1) clips.forEach((clip, k) => items.push({ t: clip.start - 2e-4, clip, k }));
+  items.sort((x, y) => x.t - y.t);
+  const marks = reviewMarks();   // review.js: cue index -> why a pending suggestion would cut or keep it
   const frag = document.createDocumentFragment();
   let prevEnd = null;
   for (const it of items) {
+    if (it.clip) {
+      const el = document.createElement("div");
+      el.className = "clip-sep";
+      el.textContent = tr("clip.seam", { k: it.k + 1, name: it.clip.name, t: fmtMin(it.clip.start) });
+      el.title = tr("clip.seamTitle");
+      el.onclick = () => { video.currentTime = it.clip.start + 0.01; };
+      frag.appendChild(el);
+      prevEnd = null;
+      continue;
+    }
     if (it.p) {
       const p = it.p, el = document.createElement("span");
       el.className = "pz" + (p.on ? " on" : "") + (p.broll ? " broll" : "");
@@ -812,10 +900,10 @@ function renderClip() {
     prevEnd = c.end;
     const el = document.createElement("span");
     el.className = "tc" + (isCueCut(c) ? " cut" : "") + (state.sel.has(it.i) ? " sel" : "") + (it.i === state.activeIdx ? " playing" : "")
-      + (marks.has(it.i) ? " sug" : "");
+      + (marks.has(it.i) ? (marks.get(it.i).keep ? " sug-keep" : " sug") : "");
     el.dataset.i = it.i;
     el.textContent = c.text;
-    el.title = fmtTime(c.start) + (marks.has(it.i) ? " · " + marks.get(it.i) : "");
+    el.title = fmtTime(c.start) + (marks.has(it.i) ? " · " + marks.get(it.i).why : "");
     el.onclick = (e) => selectCue(it.i, e);
     frag.appendChild(el);
     frag.appendChild(document.createTextNode(" "));
@@ -1097,6 +1185,7 @@ const styleFields = {
   stOutline: { get: (s) => Math.round(s.outline * 100), set: (s, v) => (s.outline = v / 100), fmt: (v) => v + "%" },
   stShadow: { get: (s) => Math.round((s.shadow || 0) * 100), set: (s, v) => (s.shadow = v / 100), fmt: (v) => v + "%" },
   stMargin: { get: (s) => Math.round(s.margin_bottom * 100), set: (s, v) => (s.margin_bottom = v / 100), fmt: (v) => v + "%" },
+  stEnScale: { get: (s) => Math.round((s.en_scale ?? 0.7) * 100), set: (s, v) => (s.en_scale = v / 100), fmt: (v) => v + "%" },
   stBoxOpacity: {
     get: (s) => Math.round((1 - (s.box_alpha ?? 128) / 255) * 100),
     set: (s, v) => (s.box_alpha = Math.round(255 * (1 - v / 100))), fmt: (v) => v + "%",
@@ -1119,6 +1208,8 @@ function fillStyleForm() {
   $("#stOutlineColor").value = st.outline_color;
   $("#stBoxColor").value = st.box_color || "#000000";
   $("#stBox").checked = !!st.box;
+  $("#stLang").value = st.lang || "zh";
+  $$(".en-on").forEach((e) => e.classList.toggle("hidden", (st.lang || "zh") === "zh"));
   for (const [id, f] of Object.entries(styleFields)) {
     const inp = $("#" + id);
     inp.value = f.get(st);
@@ -1155,10 +1246,18 @@ $("#stBox").onchange = (e) => {
   syncBoxRows();
   styleChanged();
 };
+// Which subtitles show is part of the project, not of the look: presets neither set nor store it
+$("#stLang").onchange = (e) => {
+  state.style.lang = e.target.value;
+  $$(".en-on").forEach((x) => x.classList.toggle("hidden", e.target.value === "zh"));
+  if (e.target.value !== "zh" && !hasEnglish()) toast(tr("style.langNoEn"));
+  renderCues();
+  scheduleSave();
+};
 $("#stPreset").onchange = (e) => {
   const p = state.meta.styles[e.target.value];
   if (!p) return;
-  state.style = { ...p };
+  state.style = { ...p, lang: state.style.lang, en_scale: p.en_scale ?? state.style.en_scale };
   delete state.style["说明"];
   fillStyleForm();
   $("#stPreset").value = e.target.value;
@@ -1167,7 +1266,8 @@ $("#stPreset").onchange = (e) => {
 $("#btnSavePreset").onclick = async () => {
   const name = prompt(tr("style.presetName"));
   if (!name) return;
-  await api(`/api/styles/${encodeURIComponent(name)}`, { method: "PUT", json: state.style });
+  const { lang, ...look } = state.style;
+  await api(`/api/styles/${encodeURIComponent(name)}`, { method: "PUT", json: look });
   state.meta = await api("/api/meta");
   fillStyleForm();
   $("#stPreset").value = name;

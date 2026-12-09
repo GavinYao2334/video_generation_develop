@@ -45,6 +45,22 @@ async def api_review_estimate(pid: str, request: Request):
     return RV.estimate(pid, await _body(request), text_config())
 
 
+@router.post("/api/projects/{pid}/review/refine")
+async def api_review_refine(pid: str, request: Request):
+    """{text}: one follow-up request ("把开头打招呼也删了"). Returns the job; the suggestions it makes replace those
+    of the previous request."""
+    pdir(pid)
+    if RV.running_job(pid):
+        raise AppError("review.busy", status=409)
+    cfg = text_config()
+    text = RV.clean_request((await _body(request)).get("text"))
+    if not RV.lines_of(load_project(pid)):
+        raise AppError("review.noLines")
+    job = new_job("review", pid, req_lang(request))
+    run_job(job, RV.task_refine, pid, text, cfg)
+    return job
+
+
 @router.post("/api/projects/{pid}/review")
 async def api_review_start(pid: str, request: Request):
     """Ask the text model. Returns the job; when done the suggestions are in GET .../review."""

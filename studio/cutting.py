@@ -12,7 +12,7 @@ import subtitle as core
 from .i18n import AppError, t
 from .jobs import say
 from .media import ffmpeg_progress, qsv_available, video_encoder_args, video_fps
-from .projects import WORK, cues_objs, load_project, out_name, save_project
+from .projects import WORK, cues_objs, load_project, out_name, save_project, sub_lang
 
 
 def project_fps(p: dict) -> float | None:
@@ -74,7 +74,7 @@ def remap_cues(cues: list[core.Cue], keep: list[tuple[float, float]]) -> list[co
         s = pieces[0][0] - pieces[0][2] + pieces[0][3]
         e = pieces[-1][1] - pieces[-1][2] + pieces[-1][3]
         if e - s >= 0.1:
-            out.append(core.Cue(s, e, c.text))
+            out.append(core.Cue(s, e, c.text, c.en))
     return out
 
 
@@ -120,13 +120,14 @@ def task_export(job: dict, pid: str, mode: str, quality: int, burn: bool) -> Non
     cues = cues_objs(p)
     if cut:
         cues = remap_cues(cues, keep)
-    if burn and not cues:
+    lang_sub = sub_lang(p)
+    if burn and not any(core.cue_lines(c, lang_sub) for c in cues):
         raise AppError("export.noCues")
     out_len = sum(b - a for a, b in keep)
 
     ass = out_dir / "burn.ass"
     if cues:
-        core.write_srt(cues, out_dir / out_name(p, cut_suffix(cut, lang) + ".srt"))  # same timeline as the exported video
+        core.write_srt(cues, out_dir / out_name(p, cut_suffix(cut, lang) + ".srt"), lang_sub)  # same timeline as the video
     if burn:
         core.write_ass(cues, ass, (p["meta"]["w"], p["meta"]["h"]), p["style"])
     suffix = cut_suffix(cut, lang) + (t("file.burn", lang) if burn else "")

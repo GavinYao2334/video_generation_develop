@@ -23,7 +23,7 @@ from .i18n import AppError, req_lang
 from .jobs import JOBS, new_job, run_job
 from .media import needs_proxy, probe, qsv_available
 from .projects import (STYLES_FILE, WORK, cues_objs, default_style, load_project, load_styles, media_path,
-                       out_name, pdir, save_project, task_proxy)
+                       out_name, pdir, save_project, sub_lang, task_proxy)
 
 router = APIRouter()
 
@@ -106,13 +106,27 @@ def clean_ranges(rs, dur: float) -> list[list[float]]:
     return sorted(out)
 
 
+def clean_cue(c: dict, old: list[dict]) -> dict:
+    """One subtitle line from the editor. English (en, and en_from = the Chinese it was translated from) is kept
+    when the editor sends it; a line the editor sends without the en key keeps the saved translation of the same
+    line, so a save from a page that hasn't seen a just-finished translation doesn't wipe it."""
+    out = {"start": round(float(c["start"]), 3), "end": round(float(c["end"]), 3), "text": str(c["text"])}
+    if "en" in c:
+        src = c
+    else:
+        src = next((o for o in old if abs(o["start"] - out["start"]) < 0.002 and o["text"] == out["text"]), {})
+    if src.get("en"):
+        out["en"] = str(src["en"])[:500]
+        out["en_from"] = str(src.get("en_from") or "")[:500]
+    return out
+
+
 @router.put("/api/projects/{pid}")
 async def api_save(pid: str, request: Request):
     body = await request.json()
     p = load_project(pid)
     if "cues" in body:
-        p["cues"] = [{"start": round(float(c["start"]), 3), "end": round(float(c["end"]), 3),
-                      "text": str(c["text"])} for c in body["cues"]]
+        p["cues"] = [clean_cue(c, p["cues"]) for c in body["cues"]]
     if "edit" in body:
         e, dur = body["edit"], float(p["meta"]["duration"])
         p["edit"] = {"cuts": clean_ranges(e.get("cuts"), dur),
@@ -185,7 +199,7 @@ def api_srt(pid: str, request: Request, timeline: str = "cut"):
         name = out_name(p, cut_suffix(True, req_lang(request)) + ".srt")
     with tempfile.NamedTemporaryFile(suffix=".srt", delete=False) as f:
         tmp = Path(f.name)
-    core.write_srt(cues, tmp)
+    core.write_srt(cues, tmp, sub_lang(p))
     data = tmp.read_bytes()
     tmp.unlink()
     return Response(data, media_type="application/x-subrip",
@@ -225,8 +239,8 @@ async def api_frame(pid: str, request: Request):
     p = load_project(pid)
     t = float(body["t"])
     style = body.get("style") or p["style"]
-    cues = [core.Cue(0, 30, str(c["text"])) for c in body.get("cues", p["cues"])
-            if float(c["start"]) <= t < float(c["end"]) and str(c["text"]).strip()]
+    cues = [core.Cue(0, 30, str(c["text"]), str(c.get("en") or "")) for c in body.get("cues", p["cues"])
+            if float(c["start"]) <= t < float(c["end"])]
     d = pdir(pid)
     with tempfile.TemporaryDirectory() as td:
         ass = Path(td) / "f.ass"

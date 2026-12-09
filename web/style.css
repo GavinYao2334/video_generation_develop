@@ -119,6 +119,9 @@ body {
 .overlay { position: absolute; pointer-events: none; overflow: hidden; }
 .sub-wrap { position: absolute; text-align: center; }
 .sub-line { white-space: pre-wrap; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* One row per subtitle line; the English row wraps into balanced lines like libass's smart wrapping (\q0) */
+.sub-row.en { text-wrap: balance; }
+.sub-row.en .sub-line { white-space: normal; }
 .stage-msg {
   position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
   background: rgba(0,0,0,.7); color: var(--text); padding: 20px;
@@ -131,6 +134,10 @@ body {
 .cut-marks { position: absolute; inset: 2px 0 0; height: 5px; pointer-events: none; }
 .cut-marks div { position: absolute; top: 0; bottom: 0; background: var(--danger); opacity: .75; min-width: 1px; }
 .cut-strip:hover .cut-marks { background: rgba(255,255,255,.08); border-radius: 2px; }
+/* Vlog clip boundaries on the seek bar; the ticks take the mouse only for their tooltip */
+.seam-marks { position: absolute; left: 8px; right: 8px; top: 3px; bottom: -8px; pointer-events: none; }
+.seam-marks div { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #f5c451; opacity: .85;
+  border-radius: 1px; pointer-events: auto; }
 .range-mark {
   position: absolute; top: -2px; bottom: -1px; min-width: 2px; pointer-events: none;
   background: rgba(79,140,255,.35); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent);
@@ -520,3 +527,37 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 .tag.k-offtopic, .tag.k-notbest { color: #c58af9; background: #2a2233; }
 .tag.k-filler, .tag.k-stutter { color: #7fb6ff; background: #1d2430; }
 .tc.sug:not(.cut) { text-decoration: underline wavy #f5a524; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.clip-sep { display: block; margin: 8px 0 2px; font-size: 12px; line-height: 1.6; color: #f5c451; cursor: pointer;
+  border-top: 1px dashed #5a4c2a; padding-top: 2px; }
+.clip-sep:first-child { margin-top: 0; border-top: 0; }
+.clip-sep:hover { color: var(--text); }
+/* A cut line the model suggests restoring (keeps its strike-through, so mark it with a border instead) */
+.tc.sug-keep { border-bottom: 1px dashed var(--ok); background: rgba(127, 217, 154, .08); }
+.ai-item.kept .ai-text { color: var(--ok); }
+.tag.k-request { color: #ff9b8a; background: #33201d; }
+.tag.k-keep { color: #7fd99a; background: #1a2b20; }
+.ai-log { display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow: auto; font-size: 12px; }
+.ai-log:empty { display: none; }
+.ai-log-row .me { align-self: flex-end; margin-left: 24px; padding: 4px 8px; border-radius: 8px 8px 2px 8px; background: #22324d; }
+.ai-log-row .ai { margin: 3px 24px 0 0; color: var(--dim); }
+.ai-log-row { display: flex; flex-direction: column; }
+.ai-ask { display: flex; gap: 6px; }
+.ai-ask input { flex: 1; min-width: 0; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2);
+  color: var(--text); font: inherit; font-size: 13px; }
+.ai-ask input:focus { outline: none; border-color: var(--accent); }
+
+/* Subtitle tab: English lines and proofreading (proofread.js) */
+.cue .en-ta { grid-column: 2 / -1; margin-top: 2px; font-size: 13px; color: #b9c3d6; }
+.cue .en-ta::placeholder { color: #5b6270; }
+.cue .en-ta.stale { border-color: #5a4c2a; }
+.cue.has-fix { box-shadow: inset 3px 0 0 #f5a524; }
+.ai-item.fix del { color: var(--danger); text-decoration-color: var(--danger); }
+.ai-item.fix ins { color: var(--ok); text-decoration: none; font-weight: 600; }
+.ai-item.done .ai-text { color: var(--dim); }
+.ai-item.done del, .ai-item.stale del { color: var(--dim); }
+.ai-item.stale { opacity: .5; }
+.tag.k-zh { color: #7fb6ff; background: #1d2430; }
+.tag.k-en { color: #c58af9; background: #2a2233; }
+select.small { padding: 3px 6px; font-size: 12px; }
+.cue.long .en-ta { color: #b9c3d6; }
+.cue .en-ta { min-height: 28px; }

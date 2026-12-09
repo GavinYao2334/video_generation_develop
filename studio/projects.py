@@ -54,8 +54,14 @@ def media_path(p: dict) -> Path:
 
 
 def cues_objs(p: dict) -> list[core.Cue]:
-    return [core.Cue(float(c["start"]), float(c["end"]), str(c["text"]))
-            for c in sorted(p["cues"], key=lambda c: c["start"]) if str(c["text"]).strip()]
+    return [core.Cue(float(c["start"]), float(c["end"]), str(c["text"]), str(c.get("en") or ""))
+            for c in sorted(p["cues"], key=lambda c: c["start"]) if str(c["text"]).strip() or str(c.get("en") or "").strip()]
+
+
+def sub_lang(p: dict) -> str:
+    """Which subtitles show (style "lang"): zh, en or both."""
+    lang = (p.get("style") or {}).get("lang", "zh")
+    return lang if lang in core.SUB_LANGS else "zh"
 
 
 def out_name(p: dict, ext: str) -> str:

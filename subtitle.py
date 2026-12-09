@@ -46,6 +46,7 @@ class Cue:
     start: float
     end: float
     text: str
+    en: str = ""  # English translation (made in the studio); which of the two show is the style's "lang"
 
 
 # ----------------------------------------------------------------------------
@@ -329,10 +330,24 @@ def fmt_srt_time(t: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def write_srt(cues: list[Cue], path: Path) -> None:
-    lines = []
-    for i, c in enumerate(cues, 1):
-        lines += [str(i), f"{fmt_srt_time(c.start)} --> {fmt_srt_time(c.end)}", c.text, ""]
+def cue_lines(c: Cue, lang: str = "zh") -> list[str]:
+    """What a cue shows: lang "zh" the subtitle text, "en" its English translation, "both" Chinese then English."""
+    zh, en = c.text.strip(), c.en.strip()
+    if lang == "en":
+        return [en] if en else []
+    if lang == "both":
+        return [x for x in (zh, en) if x]
+    return [zh] if zh else []
+
+
+def write_srt(cues: list[Cue], path: Path, lang: str = "zh") -> None:
+    lines, i = [], 0
+    for c in cues:
+        rows = cue_lines(c, lang)
+        if not rows:
+            continue                                     # e.g. a line without English when exporting English only
+        i += 1
+        lines += [str(i), f"{fmt_srt_time(c.start)} --> {fmt_srt_time(c.end)}", "\n".join(rows), ""]
     path.write_text("\n".join(lines), encoding="utf-8-sig")  # with BOM so CapCut/Premiere don't garble it
 
 
@@ -357,6 +372,10 @@ def load_style(name: str) -> dict:
     if name not in styles:
         raise SystemExit(f"没有名为 {name!r} 的样式，可选: {', '.join(styles)}")
     return styles[name]
+
+
+EN_SCALE = 0.7   # default English font size as a fraction of the Chinese one
+SUB_LANGS = ("zh", "en", "both")
 
 
 def ass_color(hex_rgb: str, alpha: int = 0) -> str:
@@ -399,9 +418,22 @@ Style: Default,{style['font']},{fs},{ass_color(style['color'])},&H000000FF,{outl
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+    def esc(x: str) -> str:
+        return x.replace("\\", "＼").replace("{", "｛").replace("}", "｝").replace("\n", "\\N")
+
+    # English lines: their own size (a fraction of the Chinese size) and smart wrapping (\q0), since a translation
+    # is often longer than the line is wide; Chinese lines are already broken to length and never wrap
+    lang = style.get("lang", "zh")
+    en_tag = "{\\fs%d}" % round(fs * style.get("en_scale", EN_SCALE))
     events = []
     for c in cues:
-        txt = c.text.replace("\\", "＼").replace("{", "｛").replace("}", "｝").replace("\n", "\\N")
+        zh, en = c.text.strip(), c.en.strip()
+        parts = [esc(zh)] if lang in ("zh", "both") and zh else []
+        if lang in ("en", "both") and en:
+            parts.append(en_tag + esc(en))
+        if not parts:
+            continue
+        txt = ("{\\q0}" if lang != "zh" and en else "") + "\\N".join(parts)
         events.append(f"Dialogue: 0,{t(c.start)},{t(c.end)},Default,,0,0,0,,{txt}")
     path.write_text(header + "\n".join(events) + "\n", encoding="utf-8-sig")
 

@@ -3,13 +3,17 @@
  * A suggestion is stored by time ({a, b}), so it still fits after lines are re-broken. Accepting one is an
  * ordinary text cut (undo, seams, export all work as before); whether it is cut is read from the cut ranges,
  * and only the ignored ones are remembered (state.edit.ignored).
+ * Follow-up requests ("再提要求") give two more kinds: "request" (cut these lines) and "keep" (restore these cut
+ * lines); a keep suggestion is done when its lines are no longer cut.
  * Loaded after app.js and uses its state and helpers. */
 "use strict";
 
 const rv = { jobFor: null };   // project id whose model job this page is following
 
 const KIND_KEY = { filler: "ai.kind.filler", stutter: "ai.kind.stutter", retake: "ai.kind.retake",
-                   incomplete: "ai.kind.incomplete", offtopic: "ai.kind.offtopic", notbest: "ai.kind.notbest" };
+                   incomplete: "ai.kind.incomplete", offtopic: "ai.kind.offtopic", notbest: "ai.kind.notbest",
+                   request: "ai.kind.request", keep: "ai.kind.keep" };
+// Id prefixes of edit.ignored entries: r = local rule, a = model check, q / k = follow-up request (cut / keep)
 
 // ---------------------------------------------------------------------------
 // State of one suggestion
@@ -17,7 +21,10 @@ const KIND_KEY = { filler: "ai.kind.filler", stutter: "ai.kind.stutter", retake:
 function rvItems() { return (state.review && state.review.items) || []; }
 function isIgnored(it) { return (state.edit.ignored || []).includes(it.id); }
 function isItemCut(it) { return overlapLen(state.cutsMerged, it.a, it.b) >= (it.b - it.a) * 0.5; }
-function isOpen(it) { return !isIgnored(it) && !isItemCut(it); }
+function isKeep(it) { return it.kind === "keep"; }
+/** Done = the suggestion has been carried out: cut for most kinds, no longer cut for "keep" */
+function isDone(it) { return isKeep(it) ? !isItemCut(it) : isItemCut(it); }
+function isOpen(it) { return !isIgnored(it) && !isDone(it); }
 
 /** Indices of the cues a line suggestion covers (their middle lies inside it), in runs of consecutive cues */
 function itemRuns(it) {
@@ -31,17 +38,17 @@ function itemRuns(it) {
   return runs;
 }
 
-/** cue index -> tooltip, for cues touched by a pending suggestion (underlined in the transcript) */
+/** cue index -> {why, keep}, for cues touched by a pending suggestion (underlined in the transcript) */
 function reviewMarks() {
   const m = new Map();
   if (!state.review || !state.edit) return m;
   for (const it of rvItems().filter(isOpen)) {
-    const why = tr(KIND_KEY[it.kind] || it.kind) + (it.reason ? " · " + it.reason : "");
-    if (it.level === "line") itemRuns(it).forEach(([i, j]) => { for (let k = i; k <= j; k++) m.set(k, why); });
+    const mark = { why: tr(KIND_KEY[it.kind] || it.kind) + (it.reason ? " · " + it.reason : ""), keep: isKeep(it) };
+    if (it.level === "line") itemRuns(it).forEach(([i, j]) => { for (let k = i; k <= j; k++) m.set(k, mark); });
     else {
       const mid = (it.a + it.b) / 2;
       const k = state.cues.findIndex((c) => mid >= c.start && mid < c.end);
-      if (k >= 0) m.set(k, why);
+      if (k >= 0) m.set(k, mark);
     }
   }
   return m;
@@ -50,13 +57,16 @@ function reviewMarks() {
 // ---------------------------------------------------------------------------
 // Accept / restore / ignore
 // ---------------------------------------------------------------------------
-/** Cut these suggestions: lines like "cut sentence" (gaps between sentences go too, already-cut neighbours are
- *  bridged), single words exactly; a stutter also drops the repeated copies from the subtitle text. */
+/** Carry out these suggestions. Cut kinds: lines like "cut sentence" (gaps between sentences go too, already-cut
+ *  neighbours are bridged), single words exactly; a stutter also drops the repeated copies from the subtitle
+ *  text. "keep": restore the lines. */
 function acceptItems(items) {
   if (!items.length) return;
   snapshot();
   let cuts = state.edit.cuts, textChanged = false;
-  for (const it of items) {
+  for (const it of items.filter(isKeep)) cuts = uncutItem(cuts, it);
+  state.cutsMerged = mergeRanges(cuts);
+  for (const it of items.filter((x) => !isKeep(x))) {
     const runs = it.level === "line" ? itemRuns(it) : [];
     if (runs.length) {
       for (const [i, j] of runs) {
@@ -80,13 +90,18 @@ function acceptItems(items) {
   afterEdit();
 }
 
-function restoreItem(it) {
-  snapshot();
-  let cuts = state.edit.cuts;
+function uncutItem(cuts, it) {
   const runs = it.level === "line" ? itemRuns(it) : [];
   if (runs.length) for (const [i, j] of runs) cuts = subtractRange(cuts, ...runRange(i, j));
   else cuts = subtractRange(cuts, it.a, it.b);
-  state.edit.cuts = mergeRanges(cuts);
+  return cuts;
+}
+
+/** Undo a done suggestion: restore what a cut suggestion cut; cut again what a keep suggestion restored */
+function undoItem(it) {
+  if (isKeep(it)) return acceptItems([{ ...it, kind: "request" }]);
+  snapshot();
+  state.edit.cuts = mergeRanges(uncutItem(state.edit.cuts, it));
   afterEdit();
 }
 
@@ -122,14 +137,16 @@ function renderReview() {
   const busy = rv.jobFor === state.project.id;
   $("#btnAiLocal").disabled = !hasWords || busy;
   $("#btnAiRun").disabled = !state.cues.length || busy;
+  $("#btnAiAsk").disabled = !state.cues.length || busy;
+  renderAskLog();
   $("#aiInfo").textContent = hasWords ? "" : tr("clip.needSubs");
   $("#aiTarget").disabled = $('input[name="aiMode"]:checked').value !== "best";
 
   const R = state.review, items = rvItems();
   $("#aiBox").classList.toggle("hidden", !R || !items.length && !(R.highlights || []).length);
   if (!R) return;
-  const open = items.filter(isOpen), cut = items.filter(isItemCut), ign = items.filter((x) => isIgnored(x) && !isItemCut(x));
-  const parts = [tr("ai.sum", { n: items.length, open: open.length, cut: cut.length, ign: ign.length })];
+  const open = items.filter(isOpen), done = items.filter(isDone), ign = items.filter((x) => isIgnored(x) && !isDone(x));
+  const parts = [tr("ai.sum", { n: items.length, open: open.length, done: done.length, ign: ign.length })];
   if (R.mode) parts.push(tr(R.mode === "best" ? "ai.modeBest" : "ai.modeTrim") + (R.model ? ` · ${R.model}` : ""));
   if (R.usage && R.usage.cost != null) parts.push(tr("ai.cost", { cost: R.usage.cost.toFixed(3) }));
   $("#aiSum").textContent = parts.join(" · ");
@@ -153,9 +170,9 @@ function renderReview() {
   const list = $("#aiList");
   list.innerHTML = "";
   for (const it of items) {
-    const isCut = isItemCut(it), ignored = isIgnored(it) && !isCut;
+    const done = isDone(it), ignored = isIgnored(it) && !done;
     const el = document.createElement("div");
-    el.className = "ai-item" + (isCut ? " cut" : "") + (ignored ? " ignored" : "");
+    el.className = "ai-item" + (done ? (isKeep(it) ? " kept" : " cut") : "") + (ignored ? " ignored" : "");
     el.innerHTML = `<span class="tag k-${it.kind}"></span><div class="ai-txt"><span class="ai-text"></span>
       <div class="ai-why"></div></div><div class="ai-acts"></div>`;
     $(".tag", el).textContent = tr(KIND_KEY[it.kind] || it.kind);
@@ -171,10 +188,10 @@ function renderReview() {
       b.onclick = fn;
       acts.appendChild(b);
     };
-    if (isCut) btn("ai.restore", () => restoreItem(it));
+    if (done) btn(isKeep(it) ? "ai.accept" : "ai.restore", () => undoItem(it));
     else if (ignored) btn("ai.unignore", () => setIgnored([it], false));
     else {
-      btn("ai.accept", () => acceptItems([it]), "");
+      btn(isKeep(it) ? "ai.restore" : "ai.accept", () => acceptItems([it]), "");
       btn("ai.ignore", () => setIgnored([it], true));
     }
     list.appendChild(el);
@@ -226,13 +243,48 @@ async function runModel() {
     if (state.review && state.review.items.some((x) => x.source === "ai") && !confirm(tr("ai.replaceConfirm"))) return;
     if (!confirm(tr("ai.confirm", { model: est.model, n: est.lines, tokens, cost }))) return;
     const job = await api(`/api/projects/${pid}/review`, { json: opts });
-    await followReview(pid, job.id);
+    await followReview(pid, job.id, "a");
   } catch (e) {
     toast(e.message, true);
   }
 }
 
-async function followReview(pid, jid) {
+/** "再提要求": one sentence to the model, against what is cut now */
+async function runAsk() {
+  const pid = state.project.id, text = $("#aiAskText").value.trim();
+  if (!text) return $("#aiAskText").focus();
+  try {
+    await saveNow();   // the model reads the saved subtitles and cuts
+    const est = await api(`/api/projects/${pid}/review/estimate`, { json: { mode: "refine", text } });
+    const tokens = (est.prompt + est.completion).toLocaleString();
+    const cost = est.cost != null ? tr("ai.estCost", { cost: est.cost.toFixed(3) }) : tr("ai.estNoPrice");
+    if (!confirm(tr("ai.askConfirm", { model: est.model, tokens, cost }))) return;
+    const job = await api(`/api/projects/${pid}/review/refine`, { json: { text } });
+    $("#aiAskText").value = "";
+    await followReview(pid, job.id, "qk");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+/** Earlier requests and the model's one-line answers */
+function renderAskLog() {
+  const log = $("#aiLog"), reqs = (state.review && state.review.requests) || [];
+  log.innerHTML = "";
+  for (const r of reqs) {
+    const el = document.createElement("div");
+    el.className = "ai-log-row";
+    el.innerHTML = '<div class="me"></div><div class="ai"></div>';
+    $(".me", el).textContent = r.text;
+    $(".ai", el).textContent = r.reply + " " + tr("ai.askN", { n: r.n })
+      + (r.usage && r.usage.cost != null ? " · " + tr("ai.cost", { cost: r.usage.cost.toFixed(3) }) : "");
+    log.appendChild(el);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+/** prune: id prefixes of ignore flags that belong to the suggestions this job replaces */
+async function followReview(pid, jid, prune = "") {
   const here = () => state.project && state.project.id === pid;
   rv.jobFor = pid;
   renderReview();
@@ -241,8 +293,8 @@ async function followReview(pid, jid) {
     if (!here()) return;
     const r = await api(`/api/projects/${pid}/review`);
     state.review = r.review;
-    // New model suggestions: forget which of the old model ones were ignored (local-rule ones keep their flags)
-    state.edit.ignored = (state.edit.ignored || []).filter((id) => id.startsWith("r"));
+    // Replaced suggestions: forget which of them were ignored (the others keep their flags)
+    state.edit.ignored = (state.edit.ignored || []).filter((id) => !prune.includes(id[0]));
     scheduleSave();
     toast(done.message);
     $("#aiJob").classList.add("hidden");
@@ -260,6 +312,10 @@ async function followReview(pid, jid) {
 $("#btnAiLocal").onclick = runLocal;
 $("#btnAiRun").onclick = runModel;
 $$('input[name="aiMode"]').forEach((r) => { r.onchange = renderReview; });
+$("#btnAiAsk").onclick = runAsk;
+$("#aiAskText").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); runAsk(); }
+});
 $("#btnAiAll").onclick = () => acceptItems(rvItems().filter(isOpen));
 $("#btnAiIgnoreAll").onclick = () => setIgnored(rvItems().filter(isOpen), true);
 $("#btnAiClear").onclick = async () => {
@@ -268,7 +324,7 @@ $("#btnAiClear").onclick = async () => {
   try {
     await api(`/api/projects/${pid}/review`, { method: "DELETE" });
     state.review = null;
-    state.edit.ignored = [];
+    state.edit.ignored = (state.edit.ignored || []).filter((id) => id.startsWith("f"));   // keep subtitle-fix flags
     scheduleSave();
     renderReview();
     if (clipVisible()) renderClip();

@@ -281,23 +281,29 @@ def mmss(x: float) -> str:
     return f"{int(x // 60)}:{x % 60:04.1f}"
 
 
-def line_rows(p: dict, lines: list[dict]) -> str:
-    """Numbered lines; in a vlog project, a marker where each clip starts (a new take often starts there)."""
+def line_rows(p: dict, lines: list[dict], cut: set[int] | None = None) -> str:
+    """Numbered lines; in a vlog project, a marker where each clip starts (a new take often starts there).
+    cut: 0-based indices of lines that are cut now, marked （已删）."""
     starts = [(c["start"], k + 1, c["name"]) for k, c in enumerate((p.get("vlog") or {}).get("clips", []))]
     rows, s = [], 0
     for n, c in enumerate(lines, 1):
         while s < len(starts) and starts[s][0] <= c["start"] + 0.05:
             rows.append(f"—— 片段 {starts[s][1]}：{starts[s][2]} ——")
             s += 1
-        rows.append(f"[{n}] {mmss(c['start'])} {c['end'] - c['start']:.1f}秒 {c['text']}")
+        mark = "（已删）" if cut and n - 1 in cut else ""
+        rows.append(f"[{n}] {mmss(c['start'])} {c['end'] - c['start']:.1f}秒 {mark}{c['text']}")
     return "\n".join(rows)
+
+
+def prompt_head(p: dict) -> str:
+    has_clips = len((p.get("vlog") or {}).get("clips", [])) > 1
+    return PROMPT_HEAD.format(clips="“—— 片段 ——”是素材的分界：一段素材通常是重新按了一次录制键，重录常常出现在分界前后。"
+                              if has_clips else "")
 
 
 def build_messages(p: dict, o: dict, lang: str) -> list:
     lines = lines_of(p)
-    has_clips = len((p.get("vlog") or {}).get("clips", [])) > 1
-    head = PROMPT_HEAD.format(clips="“—— 片段 ——”是素材的分界：一段素材通常是重新按了一次录制键，重录常常出现在分界前后。"
-                              if has_clips else "")
+    head = prompt_head(p)
     note = f"\n这条视频的要求：{o['note']}\n" if o["note"] else ""
     rows = line_rows(p, lines)
     if o["mode"] == "best":
@@ -315,17 +321,135 @@ EST_OUT_BASE, EST_OUT_PER_CUT = 30, 40
 
 
 def estimate(pid: str, body: dict, cfg: dict) -> dict:
+    """body: the check options, or {mode: "refine", text} for a follow-up request."""
     p = load_project(pid)
     lines = lines_of(p)
     if not lines:
         raise AppError("review.noLines")
-    o = parse_options(body, p)
     u = Usage(cfg)
     u.prompt = round(EST_BASE + EST_PER_CHAR * sum(len(c["text"]) for c in lines) + EST_PER_LINE * len(lines))
-    guess = MAX_KEEP if o["mode"] == "best" else max(2, round(len(lines) * 0.15))
+    if body.get("mode") == "refine":
+        o = {"mode": "refine", "target": None}
+        hist = ((p.get("review") or {}).get("requests") or [])[-HISTORY:]
+        u.prompt += round(EST_PER_CHAR * (len(str(body.get("text", ""))) + sum(len(h["text"]) + len(h["reply"]) for h in hist)))
+        guess = 3
+    else:
+        o = parse_options(body, p)
+        guess = MAX_KEEP if o["mode"] == "best" else max(2, round(len(lines) * 0.15))
     u.completion = EST_OUT_BASE + EST_OUT_PER_CUT * guess
     return {"lines": len(lines), "prompt": u.prompt, "completion": u.completion, "cost": u.as_dict()["cost"],
             "model": cfg["model"], "mode": o["mode"], "target": o["target"]}
+
+
+# ---------------------------------------------------------------------------
+# Follow-up requests ("再提要求"): one sentence at a time, against what is cut now
+# ---------------------------------------------------------------------------
+REQUEST_MAX = 300
+HISTORY = 6               # earlier requests sent along, so "那句也删了" can refer back
+
+PROMPT_REFINE = """
+用户在看剪辑结果，提了一条新要求。字幕里标“（已删）”的行现在是剪掉的，其余的行会留在成片里。{before}
+请按新要求给出调整：
+- cut：要再删掉的行（只能是现在没删的行）；
+- keep：要恢复的行（只能是现在标了“（已删）”的行）；
+- reply：用一句话告诉用户你做了什么。看不懂要求、或者要求做不到（比如要加字幕里没有的内容），就在 reply 里说明，cut 和 keep 留空。
+连续几行合成一条（first 到 last）。只动和这条要求有关的行，别的行保持现状。
+{history}
+新要求：{text}
+
+只输出 JSON，不要别的文字：
+{{"reply": "一句话", "cut": [{{"first": 行号, "last": 行号, "reason": "一句话原因"}}], "keep": [{{"first": 行号, "last": 行号, "reason": "一句话原因"}}]}}{lang}
+
+字幕：
+{lines}"""
+
+LANG_REPLY = {"zh": "\nreply 和 reason 用中文写。", "en": "\nWrite reply and each reason in English."}
+
+
+class Ask(BaseModel):
+    first: int
+    last: int
+    reason: str = ""
+
+
+class RefineReply(BaseModel):
+    reply: str = ""
+    cut: list[Ask] = []
+    keep: list[Ask] = []
+
+
+def cut_lines(p: dict, lines: list[dict]) -> set[int]:
+    """0-based indices of lines that are at least half inside a text cut."""
+    cuts = sorted((float(a), float(b)) for a, b in (p.get("edit") or {}).get("cuts", []))
+    out = set()
+    for k, c in enumerate(lines):
+        over = sum(max(0.0, min(b, c["end"]) - max(a, c["start"])) for a, b in cuts)
+        if over >= (c["end"] - c["start"]) * 0.5:
+            out.add(k)
+    return out
+
+
+def clean_request(text: str) -> str:
+    text = " ".join(str(text or "").split())[:REQUEST_MAX]
+    if not text:
+        raise AppError("review.noRequest")
+    return text
+
+
+def build_refine(p: dict, text: str, lang: str, cut: set[int]) -> list:
+    lines = lines_of(p)
+    rv = p.get("review") or {}
+    before = ""
+    if rv.get("mode"):
+        before = "\n之前已经按“" + ("精剪：去掉重录、说一半、口头禅、跑题" if rv["mode"] == "trim" else
+                                     f"精华：只留最好的几段，合计约 {round(rv.get('target') or 0)} 秒") + "”检查过一遍"
+        before += f"，当时的要求是：{rv['note']}。" if rv.get("note") else "。"
+    hist = (rv.get("requests") or [])[-HISTORY:]
+    history = ("\n之前提过的要求（按先后）：\n" + "\n".join(f"- {h['text']}（你的回答：{h['reply']}）" for h in hist) + "\n"
+               if hist else "")
+    body = PROMPT_REFINE.format(before=before, history=history, text=text, lang=LANG_REPLY[lang],
+                                lines=line_rows(p, lines, cut))
+    return [{"role": "user", "content": prompt_head(p) + body}]
+
+
+def task_refine(job: dict, pid: str, text: str, cfg: dict) -> None:
+    """Turn one follow-up request into suggestions: kind "request" (cut these lines) and kind "keep" (restore
+    these cut lines). They replace the suggestions of the previous request; the cuts already made stay."""
+    lang = job["lang"]
+    p = load_project(pid)
+    lines = lines_of(p)
+    if not lines:
+        raise AppError("review.noLines")
+    n = len(lines)
+    cut = cut_lines(p, lines)
+    usage = Usage(cfg)
+    say(job, "review.refining", model=cfg["model"])
+    job["progress"] = 0.1
+    reply = chat_json(cfg, build_refine(p, text, lang, cut), RefineReply, usage, cl=client(cfg),
+                      check=lambda r: "\n".join(check_ids(r.cut + r.keep, n)) or None, lenient=True)
+    items = []
+    for ranges, kind, want_cut in ((reply.cut, "request", False), (reply.keep, "keep", True)):
+        why = {}
+        for r in ranges:
+            if 1 <= r.first <= r.last <= n:
+                for k in range(r.first - 1, r.last):
+                    why.setdefault(k, r.reason.strip())
+        # Only lines whose state would change: cut suggestions on kept lines, keep suggestions on cut lines
+        idx = [k for k in sorted(why) if (k in cut) == want_cut]
+        items += [line_item(lines, a, b, kind, why[a]) for a, b in runs(idx)]
+    for it in items:   # own id prefixes, so an ignore flag never carries over from another check's suggestion
+        it["id"] = ("k" if it["kind"] == "keep" else "q") + it["id"][1:]
+    answer = reply.reply.strip() or "-"
+    with _LOCK:
+        p = load_project(pid)
+        rv = p.get("review") or {"mode": None, "items": [], "highlights": []}
+        rv["items"] = sorted([x for x in rv["items"] if x["kind"] not in ("request", "keep")] + items, key=lambda x: x["a"])
+        rv["requests"] = ((rv.get("requests") or []) + [{"text": text, "reply": answer, "n": len(items),
+                                                        "created": time.time(), "usage": usage.as_dict()}])[-20:]
+        p["review"] = rv
+        save_project(p)
+    job["result"] = len(items)
+    say(job, "review.refined", reply=answer, n=len(items))
 
 
 def running_job(pid: str) -> str | None:

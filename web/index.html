@@ -252,6 +252,8 @@
       <span class="time" id="timeNow">00:00.00</span>
       <div class="seek-wrap">
         <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+        <!-- Vlog projects: where each joined clip starts (app.js renderSeams) -->
+        <div class="seam-marks" id="seamMarks"></div>
         <!-- Strip under the seek bar: red = cut parts, blue = manually selected range; drag here to select a range -->
         <div class="cut-strip" id="cutStrip" data-i18n-title="player.strip" title="按住拖动选一段要剪的区间；点红条选中已剪的片段">
           <div class="cut-marks" id="cutMarks"></div>
@@ -280,6 +282,28 @@
         <button class="btn ghost" id="btnResplit" data-i18n="subs.resplit" data-i18n-title="subs.resplitTitle" title="用识别结果按新的字数重新断句（会覆盖手动修改）">重新断句</button>
       </div>
       <div class="job hidden" id="subJob"><div class="job-bar"><div></div></div><span></span></div>
+      <!-- AI proofreading and English translation (proofread.js) -->
+      <div class="toolbar">
+        <button class="btn ghost small" id="btnFix" data-i18n="fix.run" data-i18n-title="fix.runTitle" title="让大模型根据上下文找识别错的字（会产生费用，开始前先估算）">AI 纠错</button>
+        <select id="fixLang" class="small hidden" data-i18n-title="fix.langTitle" title="检查哪种字幕">
+          <option value="both" data-i18n="fix.langBoth">中英都查</option>
+          <option value="zh" data-i18n="fix.langZh">只查中文</option>
+          <option value="en" data-i18n="fix.langEn">只查英文</option>
+        </select>
+        <button class="btn ghost small" id="btnTranslate" data-i18n="trans.run" data-i18n-title="trans.runTitle" title="让大模型把字幕翻成英文：只翻没剪掉的、还没有英文或中文改过的行（会产生费用，开始前先估算）">翻译成英文</button>
+        <button class="tip" data-note="noteSubAi">i</button>
+      </div>
+      <p class="note hidden" id="noteSubAi" data-i18n="subai.note">AI 纠错：大模型读整篇字幕，按上下文找出识别错的字（同音字、地名店名等），一条条列出来，点“改”才会改。翻译成英文：把没剪掉的字幕逐行翻成英文，之后在“样式”里选显示中文、英文还是中英双语。两个都会产生费用，开始前先估算。</p>
+      <div class="job hidden" id="subAiJob"><div class="job-bar"><div></div></div><span></span></div>
+      <div class="ai-box hidden" id="fixBox">
+        <div class="ai-head">
+          <span id="fixSum"></span><span class="spacer"></span>
+          <button class="btn small" id="btnFixAll" data-i18n="fix.applyAll" data-i18n-title="fix.applyAllTitle" title="改掉所有待处理的错字（可以 Ctrl+Z 撤销）">全部改</button>
+          <button class="btn ghost small" id="btnFixIgnoreAll" data-i18n="ai.ignoreAll">全部忽略</button>
+          <button class="btn ghost small icon" id="btnFixClear" data-i18n-title="fix.clear" title="清空这些纠错建议（已经改了的不受影响）">✕</button>
+        </div>
+        <div class="ai-list" id="fixList"></div>
+      </div>
       <div class="cue-head">
         <span id="cueCount" data-i18n="subs.none">还没有字幕</span>
         <span class="hint" data-i18n="subs.hint">点一行跳转 · Ctrl+Z 撤销</span>
@@ -314,12 +338,18 @@
       <div class="ai-box hidden" id="aiBox">
         <div class="ai-head">
           <span id="aiSum"></span><span class="spacer"></span>
-          <button class="btn small" id="btnAiAll" data-i18n="ai.acceptAll" data-i18n-title="ai.acceptAllTitle" title="删掉所有待处理的建议（可以 Ctrl+Z 撤销）">全部删掉</button>
+          <button class="btn small" id="btnAiAll" data-i18n="ai.acceptAll" data-i18n-title="ai.acceptAllTitle" title="照做所有待处理的建议：该删的删掉，该恢复的恢复（可以 Ctrl+Z 撤销）">全部接受</button>
           <button class="btn ghost small" id="btnAiIgnoreAll" data-i18n="ai.ignoreAll">全部忽略</button>
           <button class="btn ghost small icon" id="btnAiClear" data-i18n-title="ai.clear" title="清空这些建议（已经删掉的内容不受影响）">✕</button>
         </div>
         <div class="ai-hl" id="aiHl"></div>
         <div class="ai-list" id="aiList"></div>
+      </div>
+      <!-- Follow-up requests: one sentence at a time, the answer becomes suggestions in the list above -->
+      <div class="ai-log" id="aiLog"></div>
+      <div class="ai-ask">
+        <input id="aiAskText" maxlength="300" data-i18n-placeholder="ai.askPh" placeholder="再提要求，比如：开头打招呼那两句也删掉 / 把讲驾照那句留着">
+        <button class="btn small" id="btnAiAsk" data-i18n="ai.ask" data-i18n-title="ai.askTitle" title="把这句要求发给大模型，它会给出要删或要恢复的行（会产生费用，发送前先估算）">发送</button>
       </div>
 
       <h4><span data-i18n="clip.byText">按文字剪</span> <button class="tip" data-note="noteText">i</button></h4>
@@ -363,6 +393,14 @@
 
     <!-- Style -->
     <div class="panel hidden" data-panel="style">
+      <div class="row"><label data-i18n="style.langLabel">字幕语言</label>
+        <select id="stLang">
+          <option value="zh" data-i18n="style.lang.zh">中文</option>
+          <option value="en" data-i18n="style.lang.en">英文</option>
+          <option value="both" data-i18n="style.lang.both">中英双语</option>
+        </select></div>
+      <div class="row en-on hidden"><label data-i18n="style.enScale">英文字号</label><input type="range" id="stEnScale" min="40" max="100"><output></output></div>
+      <div class="sep"></div>
       <div class="row">
         <label data-i18n="style.preset">预设</label>
         <select id="stPreset"></select>
@@ -387,6 +425,7 @@
     <!-- Export -->
     <div class="panel hidden" data-panel="export">
       <p class="note cut-note hidden" id="expCutNote"></p>
+      <p class="note hidden" id="expLangNote"></p>
       <h4 data-i18n="export.srtTitle">字幕文件</h4>
       <p class="note" id="srtNote" data-i18n="export.srtNote">导入剪映 / PR / 达芬奇用。</p>
       <a class="btn" id="btnSrt" href="#" data-i18n="export.srtBtn">下载 SRT 字幕</a>
@@ -528,5 +567,6 @@
 <script src="plans.js"></script>
 <script src="vlog.js"></script>
 <script src="review.js"></script>
+<script src="proofread.js"></script>
 </body>
 </html>
