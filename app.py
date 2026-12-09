@@ -6,6 +6,7 @@ Listens on localhost only; videos never leave this computer.
 
 This file only wires things together; the features live in studio/
   studio/api_subtitle.py  web API for subtitle editing
+  studio/api_vlog.py      web API for vlog rough cuts     studio/vlog.py     clips -> shooting order -> one video
   studio/api_library.py   web API for the footage library   studio/library.py  shots, keyframes, quality
   studio/understand.py    shot tags from the vision model   studio/llm.py      model calls (OpenAI-compatible)
   studio/api_templates.py web API for style templates       studio/templates.py  reference video -> style template
@@ -28,6 +29,7 @@ from fastapi.staticfiles import StaticFiles
 import subtitle as core
 from studio import config
 from studio.api_subtitle import router as subtitle_router
+from studio.api_vlog import router as vlog_router
 from studio.asr import ensure_model
 from studio.i18n import AppError, req_lang
 from studio.jobs import JOBS
@@ -54,6 +56,7 @@ config.ensure_config()
 
 app = FastAPI(title="字幕工作台")
 app.include_router(subtitle_router)
+app.include_router(vlog_router)
 app.include_router(library_router)
 app.include_router(templates_router)
 app.include_router(plans_router)

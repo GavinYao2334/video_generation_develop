@@ -43,6 +43,20 @@ def cues_from_words(pid: str, max_chars: float) -> list[dict]:
     return [asdict(c) for c in cues]
 
 
+def recognize_to(d: Path, video: Path, label: str) -> None:
+    """Speech recognition on video; writes d/words.json (per-character timestamps) like a normal project.
+    label: what words.json records as its source."""
+    ensure_model()
+    with tempfile.TemporaryDirectory() as td:
+        wav = Path(td) / "audio.wav"
+        core.extract_audio(video, wav)
+        with MODEL_LOCK:
+            sentences = core.recognize(wav, core.load_hotwords(ROOT / "hotwords.txt"))
+    (d / "words.json").write_text(json.dumps(
+        {"source": label, "sentences": [[asdict(u) for u in s] for s in sentences]},
+        ensure_ascii=False), encoding="utf-8")
+
+
 def task_transcribe(job: dict, pid: str, max_chars: float) -> None:
     p = load_project(pid)
     d = WORK / pid

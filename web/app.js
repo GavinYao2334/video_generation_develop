@@ -93,21 +93,26 @@ function showHome() {
   closeLibrary();
   closeReference();
   closePlan();
+  closeVlog();
   $("#home").classList.remove("hidden");
   $("#projName").textContent = "";
   history.replaceState(null, "", "#");
   showEntry(localStorage.getItem("homeEntry") || "subtitle");
 }
 
-// The two home-page entries: subtitle editing / footage to video (remembers the last choice).
-// The footage-to-video side lives in library.js (batches) and templates.js (reference videos, style templates).
+// The three home-page entries: subtitle editing / vlog / footage to video (remembers the last choice).
+// Vlog drafts live in vlog.js; the footage-to-video side in library.js (batches) and templates.js (reference
+// videos, style templates).
 function showEntry(name) {
-  if (name !== "studio") name = "subtitle";
+  if (name !== "studio" && name !== "vlog") name = "subtitle";
   localStorage.setItem("homeEntry", name);
   document.querySelectorAll(".entry").forEach((b) => b.classList.toggle("on", b.dataset.entry === name));
   $("#entrySubtitle").classList.toggle("hidden", name !== "subtitle");
+  $("#entryVlog").classList.toggle("hidden", name !== "vlog");
   $("#entryStudio").classList.toggle("hidden", name !== "studio");
-  if (name === "subtitle") loadProjects(); else { loadLibraries(); loadTemplates(); loadReferences(); loadLlm(); }
+  if (name === "subtitle") loadProjects();
+  else if (name === "vlog") loadVlogs();
+  else { loadLibraries(); loadTemplates(); loadReferences(); loadLlm(); }
 }
 document.querySelectorAll(".entry").forEach((b) => { b.onclick = () => showEntry(b.dataset.entry); });
 
@@ -663,26 +668,44 @@ function runRange(first, last) {
 }
 
 /** Find pauses: the silence between two adjacent characters that are not cut.
- *  Parts already removed by text cuts don't count toward pause length, so after cutting a sentence the gaps before and after it are judged as one. */
-function computePauses() {
+ *  Parts already removed by text cuts don't count toward pause length, so after cutting a sentence the gaps before and after it are judged as one.
+ *  all = true: every pause (pause removal on). all = false: only "seams", gaps that contain deleted speech,
+ *  so deleting a sentence never leaves its two surrounding silences joined into one long gap.
+ *  A gap whose cut part has no speech (e.g. B-roll removed by a time cut) is not a seam: the footage kept around it stays.
+ *  At the very start / end a seam only covers the silence on the far side of the deleted speech, so a kept intro / outro stays. */
+function computePauses(all = state.edit.pause.on) {
   const P = state.edit.pause, dur = state.project.meta.duration, cuts = state.cutsMerged;
   if (!state.words.length) return [];
-  const kept = state.words.filter(([s, e]) => overlapLen(cuts, s, e) < (e - s) * 0.5);
+  const isKept = ([s, e]) => overlapLen(cuts, s, e) < (e - s) * 0.5;
+  const kept = state.words.filter(isKept), gone = state.words.filter((w) => !isKept(w));
   const lead = P.keep * 0.4, tail = P.keep * 0.6;   // breathing room: 40% before speech, 60% after (word tails get clipped more easily)
   const res = [];
-  let prev = 0;
+  let prev = 0, g = 0;
   for (let i = 0; i <= kept.length; i++) {
     const isFirst = i === 0, isLast = i === kept.length;
     const next = isLast ? dur : kept[i][0];
+    let first = null, last = null;             // deleted words inside this gap
+    while (g < gone.length && gone[g][0] < next) {
+      if (!first) first = gone[g];
+      last = gone[g++];
+    }
     const len = next - prev - overlapLen(cuts, prev, next);
     if (len >= P.min) {
       const a = isFirst ? 0 : prev + tail;     // leading silence is cut from 0
       const b = isLast ? dur : next - lead;    // trailing silence is cut to the end
-      if (b - a > 0.05) {
+      let eff = null;                          // [range, length] counted in this mode
+      if (all) eff = [[a, b], len];
+      else if (first && !(isFirst && isLast)) {
+        if (isFirst) eff = [[last[1], b], next - last[1]];
+        else if (isLast) eff = [[a, first[0]], first[0] - prev];
+        else eff = [[a, b], len];
+      }
+      if (eff && eff[1] >= P.min && eff[0][1] - eff[0][0] > 0.05) {
+        const [range, elen] = eff;
         const key = prev.toFixed(2);
-        const auto = !(P.max > 0 && len > P.max);    // very long gaps are probably B-roll, kept by default
+        const auto = !(P.max > 0 && elen > P.max);    // very long gaps are probably B-roll, kept by default
         const ov = P.override[key];
-        res.push({ key, a: prev, b: next, len, range: [a, b], broll: !auto, on: ov !== undefined ? ov : auto });
+        res.push({ key, a: prev, b: next, len: elen, range, broll: !auto, seam: !!first, on: ov !== undefined ? ov : auto });
       }
     }
     if (!isLast) prev = Math.max(prev, kept[i][1]);
@@ -694,8 +717,8 @@ function recomputeEdit() {
   if (!state.project || !state.edit) return;
   const dur = state.project.meta.duration;
   state.cutsMerged = mergeRanges(state.edit.cuts);
-  state.pauses = computePauses();
-  const pr = state.edit.pause.on ? state.pauses.filter((p) => p.on).map((p) => p.range) : [];
+  state.pauses = computePauses();     // with pause removal off this holds only the seams left by deleted sentences
+  const pr = state.pauses.filter((p) => p.on).map((p) => p.range);
   const out = [];
   for (const r of mergeRanges([...state.cutsMerged, ...pr])) {
     const last = out[out.length - 1];
@@ -716,7 +739,7 @@ function renderEditViews() {
 
   const cutLen = state.removed.reduce((n, [a, b]) => n + (b - a), 0);
   const nCut = state.cues.filter(isCueCut).length;
-  const nPause = state.edit.pause.on ? state.pauses.filter((p) => p.on).length : 0;
+  const nPause = state.pauses.filter((p) => p.on).length;
   $("#clipSum").innerHTML = cutLen > 0
     ? tr("clip.sum", { orig: fmtMin(dur), after: fmtMin(dur - cutLen), len: cutLen.toFixed(1), n: nCut, p: nPause })
     : tr("clip.none");
@@ -729,7 +752,11 @@ function renderEditViews() {
   else if (P.on) {
     const broll = state.pauses.filter((p) => p.broll && !p.on).length;
     $("#pauseInfo").textContent = tr("clip.pauseCut", { n: nPause }) + (broll ? tr("clip.pauseBroll", { n: broll }) : "") + tr("clip.pauseToggle");
-  } else $("#pauseInfo").textContent = tr("clip.pauseFound", { n: state.pauses.filter((p) => p.on).length });
+  } else {
+    const seams = state.pauses.filter((p) => p.on).length;
+    $("#pauseInfo").textContent = tr("clip.pauseFound", { n: computePauses(true).filter((p) => p.on).length })
+      + (seams ? tr("clip.seams", { n: seams }) + tr("clip.pauseToggle") : "");
+  }
 
   // Hint on the export tab
   const note = $("#expCutNote");
@@ -759,8 +786,9 @@ function renderClip() {
     return;
   }
   const items = state.cues.map((c, i) => ({ t: c.start, i }));
-  // A pause marker sits right before the next sentence starts, so a pause spanning a cut sentence shows after that sentence
-  if (state.edit.pause.on) state.pauses.forEach((p) => items.push({ t: p.b - 1e-4, p }));
+  // A pause marker sits right before the next sentence starts, so a pause spanning a cut sentence shows after that sentence.
+  // With pause removal off, state.pauses only holds the seams, so those markers show alone.
+  state.pauses.forEach((p) => items.push({ t: p.b - 1e-4, p }));
   items.sort((x, y) => x.t - y.t);
   const frag = document.createDocumentFragment();
   let prevEnd = null;
@@ -1267,6 +1295,8 @@ window.addEventListener("beforeunload", () => {
     try { await openReference(pid.slice(4)); } catch { showHome(); }
   } else if (pid.startsWith("tpl/")) {
     try { await openTemplate(pid.slice(4)); } catch { showHome(); }
+  } else if (pid.startsWith("vlog/")) {
+    try { await openVlog(pid.slice(5)); } catch { showHome(); }
   } else if (pid.startsWith("plan/")) {
     const [lid, planId] = pid.slice(5).split("/");
     try { await openPlan(lid, planId); } catch { showHome(); }

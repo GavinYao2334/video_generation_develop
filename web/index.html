@@ -21,12 +21,17 @@
   </div>
 </header>
 
-<!-- Home: two entries. Subtitle editing = drop a video + project list; footage to video = in development -->
+<!-- Home: three entries. Subtitle editing = drop a video + project list; vlog = several clips joined in shooting
+     order (vlog.js); footage to video = batches, style templates, edit plans -->
 <main id="home" class="home">
   <nav class="entries">
     <button class="entry on" data-entry="subtitle">
       <span class="entry-icon">字</span>
       <span><b data-i18n="home.subtitle.title">字幕剪辑</b><small data-i18n="home.subtitle.desc">一条已经拍好的视频：识别字幕、校对、剪辑、导出</small></span>
+    </button>
+    <button class="entry" data-entry="vlog">
+      <span class="entry-icon">V</span>
+      <span><b data-i18n="home.vlog.title">Vlog 精剪</b><small data-i18n="home.vlog.desc">一次出门拍的多段视频：按拍摄时间拼成一条，再按文字剪</small></span>
     </button>
     <button class="entry" data-entry="studio">
       <span class="entry-icon">素</span>
@@ -44,6 +49,25 @@
     </label>
     <h3 class="section-title" data-i18n="home.recent">最近的项目</h3>
     <div class="projects" id="projects"></div>
+  </section>
+
+  <section id="entryVlog" class="hidden">
+    <label class="drop" id="vlogDrop">
+      <input type="file" id="vlogFileInput" multiple accept="video/*,.mov,.mkv,.mts" hidden>
+      <div class="drop-icon">⬆</div>
+      <div class="drop-title" data-i18n="vlog.drop.title">把一次出门拍的多段视频拖到这里，新建 Vlog 草稿</div>
+      <div class="drop-sub" data-i18n="vlog.drop.sub">可以一次选多个文件。会按拍摄时间自动排好顺序，你再拖动调整</div>
+    </label>
+    <h3 class="section-title" data-i18n="vlog.drafts">Vlog 草稿</h3>
+    <div class="projects" id="vlogs"></div>
+    <details class="soon">
+      <summary class="soon-title" data-i18n="studio.flow">使用步骤</summary>
+      <ol class="soon-steps">
+        <li data-i18n="vlog.flow1">把一次出门拍的视频都拖进来，程序按拍摄时间排好顺序</li>
+        <li data-i18n="vlog.flow2">拖动调整顺序，取消勾选不要的片段，点“开始粗剪”</li>
+        <li data-i18n="vlog.flow3">拼好的视频自动识别字幕，在字幕剪辑里按文字删句子、去停顿，再导出</li>
+      </ol>
+    </details>
   </section>
 
   <section id="entryStudio" class="hidden">
@@ -121,6 +145,24 @@
     <span class="hint" data-i18n="lib.hint">点一下镜头在保留和排除之间切换 · 鼠标停在镜头上播放</span>
   </div>
   <div class="shots" id="shots"></div>
+</main>
+
+<!-- Vlog draft (vlog.js): the clips in the order they will be joined -->
+<main id="vlogPage" class="library hidden">
+  <div class="lib-head">
+    <input id="vlogName" class="lib-name" data-i18n-title="lib.rename" title="点击改名">
+    <span class="hint" id="vlogSum"></span>
+    <span class="spacer"></span>
+    <button class="btn ghost hidden" id="btnVlogSort" data-i18n="vlog.sortTime" data-i18n-title="vlog.sortTimeTitle" title="放弃手动调整的顺序，重新按拍摄时间排">按拍摄时间排序</button>
+    <button class="btn" id="btnVlogAdd" data-i18n="vlog.add">添加片段</button>
+    <button class="btn ghost hidden" id="btnVlogOpen" data-i18n="vlog.open" data-i18n-title="vlog.openTitle" title="打开上次拼好的视频（字幕剪辑项目）">打开粗剪</button>
+    <button class="btn primary" id="btnVlogMerge" data-i18n="vlog.merge" data-i18n-title="vlog.mergeTitle" title="按这个顺序把勾选的片段拼成一条视频、识别字幕，然后在字幕剪辑里打开">开始粗剪</button>
+    <input type="file" id="vlogAddInput" multiple accept="video/*,.mov,.mkv,.mts" hidden>
+  </div>
+  <div class="job hidden" id="vlogJob"><div class="job-bar"><div></div></div><span></span></div>
+  <p class="hint" data-i18n="vlog.hint">拖动 ⠿ 调整顺序 · 取消勾选的片段不会拼进去 · 时间后面注明了它从哪里读出来</p>
+  <div class="vclips" id="vlogClips"></div>
+  <p class="note" id="vlogNote"></p>
 </main>
 
 <!-- Reference video + its style template (templates.js). Without a reference (deleted), only the template. -->
@@ -459,5 +501,6 @@
 <script src="library.js"></script>
 <script src="templates.js"></script>
 <script src="plans.js"></script>
+<script src="vlog.js"></script>
 </body>
 </html>

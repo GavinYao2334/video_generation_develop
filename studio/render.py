@@ -17,12 +17,10 @@ import json
 import re
 import shutil
 import subprocess
-import tempfile
 import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
 from pathlib import Path
 
 from PIL import Image, ImageFilter, ImageOps
@@ -31,8 +29,8 @@ import subtitle as core
 
 from . import director as D
 from . import library as L
-from .asr import MODEL_LOCK, cues_from_words, ensure_model
-from .config import ROOT, WORKSPACE
+from .asr import cues_from_words, recognize_to
+from .config import WORKSPACE
 from .i18n import AppError, t
 from .jobs import say
 from .media import ffmpeg_progress, probe, video_encoder_args
@@ -382,15 +380,7 @@ def _new_project_dir() -> Path:
 
 def recognize(pdir_: Path, video: Path) -> list[dict]:
     """Speech recognition on the rendered video (writes words.json like a normal project)."""
-    ensure_model()
-    with tempfile.TemporaryDirectory() as td:
-        wav = Path(td) / "audio.wav"
-        core.extract_audio(video, wav)
-        with MODEL_LOCK:
-            sentences = core.recognize(wav, core.load_hotwords(ROOT / "hotwords.txt"))
-    (pdir_ / "words.json").write_text(json.dumps(
-        {"source": video.name, "sentences": [[asdict(u) for u in s] for s in sentences]},
-        ensure_ascii=False), encoding="utf-8")
+    recognize_to(pdir_, video, video.name)
     return cues_from_words(pdir_.name, MAX_CHARS)
 
 
