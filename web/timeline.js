@@ -174,6 +174,7 @@ function finalCutUi() {
   $("#timeDur").classList.toggle("final", on);
   $$("#viewSwitch button").forEach((b) => b.classList.toggle("on", (b.dataset.view === "final") === on));
   $("#skipCutsRow").classList.toggle("hidden", on);   // the final-cut view always skips them
+  $("#cues").classList.toggle("final", on);   // the subtitle tab: cut lines only on the source view
 }
 
 // ---------------------------------------------------------------------------

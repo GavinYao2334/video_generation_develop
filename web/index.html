@@ -544,7 +544,6 @@
       <h4 data-i18n="export.srtTitle">字幕文件</h4>
       <p class="note" id="srtNote" data-i18n="export.srtNote">导入剪映 / PR / 达芬奇用。</p>
       <a class="btn" id="btnSrt" href="#" data-i18n="export.srtBtn">下载 SRT 字幕</a>
-      <a class="hint link hidden" id="btnSrtSource" href="#" data-i18n="export.srtSource">下载原视频时间轴的 SRT</a>
 
       <h4 data-i18n="export.videoTitle">导出视频</h4>
       <label class="inline"><input type="checkbox" id="expBurn" checked> <span data-i18n="export.burn">把字幕烧录进画面</span></label>
@@ -562,6 +561,15 @@
     </div>
   </aside>
 </main>
+
+<!-- SRT download with cuts: which version -->
+<div class="modal hidden" id="srtModal">
+  <div class="modal-box narrow">
+    <div class="modal-head"><span data-i18n="srt.ask">下载哪个版本的字幕？</span><button class="btn icon" data-close>✕</button></div>
+    <a class="srt-opt" id="srtFinal" href="#"><b data-i18n="srt.final">成片字幕</b><span data-i18n="srt.finalNote">只有留下的句子，时间对齐剪好的视频，和这里导出的视频配套</span></a>
+    <a class="srt-opt" id="srtSource" href="#"><b data-i18n="srt.source">原片字幕</b><span data-i18n="srt.sourceNote">全部句子（包括剪掉的），时间对齐原视频。想在剪映 / PR 里自己剪原视频时用</span></a>
+  </div>
+</div>
 
 <!-- Exact preview -->
 <div class="modal hidden" id="exactModal">

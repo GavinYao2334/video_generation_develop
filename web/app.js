@@ -207,7 +207,8 @@ async function openProject(pid, pendingJob = null) {
   $("#expJob").classList.add("hidden");
   // Links can't send headers, so the language goes in the query string (it picks the file name suffix)
   $("#btnSrt").href = `/api/projects/${pid}/srt?lang=${LANG}`;
-  $("#btnSrtSource").href = `/api/projects/${pid}/srt?timeline=source&lang=${LANG}`;
+  $("#srtFinal").href = $("#btnSrt").href;
+  $("#srtSource").href = `/api/projects/${pid}/srt?timeline=source&lang=${LANG}`;
   $("#btnDownload").href = `/api/projects/${pid}/output`;
 
   if (pendingJob && pendingJob.kind === "proxy") {
@@ -518,7 +519,6 @@ function renderCues() {
   const box = $("#cues");
   box.innerHTML = "";
   const max = +$("#maxChars").value || 14;
-  $("#cueCount").textContent = state.cues.length ? tr("subs.count", { n: state.cues.length }) : tr("subs.noneHint");
   $("#btnTranscribe").textContent = tr(state.cues.length ? "subs.regenerate" : "subs.generate");
   state.sel.clear();               // cues changed, so the cut-tab selection is stale
   recomputeEdit();
@@ -534,9 +534,9 @@ function renderCues() {
     el.innerHTML = `
       <div class="cue-idx">${i + 1}</div>
       <div class="cue-times">
-        <input class="t-start" value="${fmtTime(c.start)}" title="${tr("cue.start")}">
+        <input class="t-start" value="${cueTimeText(c.start)}" title="${tr("cue.start")}">
         <span class="arrow">→</span>
-        <input class="t-end" value="${fmtTime(c.end)}" title="${tr("cue.end")}">
+        <input class="t-end" value="${cueTimeText(c.end)}" title="${tr("cue.end")}">
         <div class="cue-tools">
           <button data-act="setStart" title="${tr("cue.setStart")}">⇤</button>
           <button data-act="setEnd" title="${tr("cue.setEnd")}">⇥</button>
@@ -574,8 +574,9 @@ function renderCues() {
     for (const [cls, key] of [[".t-start", "start"], [".t-end", "end"]]) {
       const inp = $(cls, el);
       inp.addEventListener("change", () => {
-        const v = parseTime(inp.value);
-        if (v === null) { inp.value = fmtTime(c[key]); return toast(tr("toast.timeFormat"), true); }
+        let v = parseTime(inp.value);
+        if (v === null) { inp.value = cueTimeText(c[key]); return toast(tr("toast.timeFormat"), true); }
+        if (finalCut.on) v = key === "start" ? outT(v) : outTEnd(v);   // typed in final-cut time
         snapshot();
         c[key] = v;
         if (c.end <= c.start) c.end = c.start + 0.5;
@@ -587,6 +588,33 @@ function renderCues() {
   });
   renderEditViews();
   renderFixes();   // proofread.js
+}
+
+/** Time fields in the subtitle list: source seconds, or seconds in the final cut while that view is on (they then
+ *  match the player's clock and the final-cut SRT). The lines themselves always keep source times. */
+function cueTimeText(t) { return fmtTime(finalCut.on ? outX(t) : t); }
+/** Final-cut seconds -> source seconds for an end time: at a seam it stays at the end of the piece before it
+ *  (outT, for start times, goes to the start of the piece after it) */
+function outTEnd(x) {
+  const K = finalCut.keep;
+  if (!K.length) return 0;
+  let k = 0;
+  while (k + 1 < K.length && K[k + 1][2] < x) k++;
+  return Math.min(K[k][1], K[k][0] + Math.max(0, x - K[k][2]));
+}
+let cueTimesFinal = false;
+/** After switching the view or changing cuts: rewrite the time fields (final-cut times move with every cut) */
+function refreshCueTimes() {
+  if (!finalCut.on && !cueTimesFinal) return;   // source times don't move
+  cueTimesFinal = finalCut.on;
+  $$("#cues .cue").forEach((el) => {
+    const c = state.cues[+el.dataset.idx];
+    if (!c) return;
+    for (const [cls, key] of [[".t-start", "start"], [".t-end", "end"]]) {
+      const inp = $(cls, el);
+      if (document.activeElement !== inp) inp.value = cueTimeText(c[key]);
+    }
+  });
 }
 
 /** The English line under a subtitle line. Typing in it counts as translating the current Chinese (en_from). */
@@ -851,6 +879,8 @@ function renderEditViews() {
   const cutLen = state.removed.reduce((n, [a, b]) => n + (b - a), 0);
   const nCut = state.cues.filter(isCueCut).length;
   const nPause = state.pauses.filter((p) => p.on).length;
+  $("#cueCount").textContent = cueCountText(nCut);
+  refreshCueTimes();
   $("#clipSum").innerHTML = cutLen > 0 ? tr("clip.lenSum", { orig: fmtMin(dur), after: fmtMin(dur - cutLen) }) : tr("clip.none");
   $("#clipSub").textContent = cutLen > 0 ? tr("clip.cutStat", { len: cutLen.toFixed(1), n: nCut, p: nPause })
     : tr("clip.origLen", { orig: fmtMin(dur) });
@@ -874,12 +904,18 @@ function renderEditViews() {
   note.classList.toggle("hidden", !cutLen && !an);
   note.textContent = (cutLen ? tr("export.cutNote", { len: cutLen.toFixed(1), after: fmtMin(dur - cutLen) }) + " " : "") + an;
   $("#srtNote").textContent = tr(cutLen ? "export.srtCut" : "export.srtNote");
-  $("#btnSrtSource").classList.toggle("hidden", !cutLen);
 
   renderSegs();
   renderRange();
   renderReview();   // review.js: which suggestions are cut now
   if (clipVisible()) renderClip();
+}
+/** Subtitle tab head. The final-cut view hides the cut lines there (timeline.js finalCutUi), so it says how many */
+function cueCountText(nCut) {
+  const n = state.cues.length;
+  if (!n) return tr("subs.noneHint");
+  if (!finalCut.on) return tr("subs.count", { n });
+  return nCut ? tr("subs.countFinal", { n: n - nCut, cut: nCut }) : tr("subs.countFinalAll", { n });
 }
 function fmtMin(t) {
   const m = Math.floor(t / 60), s = Math.round(t - m * 60);
@@ -1462,16 +1498,20 @@ $("#btnExact").onclick = async () => {
 // ---------------------------------------------------------------------------
 // Export
 // ---------------------------------------------------------------------------
+// SRT download. With cuts there are two versions, so ask: the final cut (only the kept lines, timed to the cut video,
+// matching the exported video) or the original (every line, timed to the source video)
 $("#btnSrt").addEventListener("click", async (e) => {
   e.preventDefault();
+  if (state.removed.length) return $("#srtModal").classList.remove("hidden");
   await saveNow();
   location.href = $("#btnSrt").href;
 });
-$("#btnSrtSource").addEventListener("click", async (e) => {
+$$("#srtModal .srt-opt").forEach((a) => a.addEventListener("click", async (e) => {
   e.preventDefault();
+  $("#srtModal").classList.add("hidden");
   await saveNow();
-  location.href = $("#btnSrtSource").href;
-});
+  location.href = a.href;
+}));
 $("#btnExport").onclick = async () => {
   const burn = $("#expBurn").checked;
   if (burn && !state.cues.length) return toast(tr("toast.noSubsBurn"), true);

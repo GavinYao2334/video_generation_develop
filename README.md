@@ -78,11 +78,11 @@ On first start the recognition model is downloaded automatically (about 2 GB, st
    - **By time**: press `I` where the cut should start and `O` where it should end, then `Delete` (or use the bracket and scissors buttons on the tool bar). You can also drag on the thin strip under the seek bar. The headphones button plays across the cut so you can hear whether it flows.
    - **Remove pauses**: cut the silence between phrases in one click, with settings for how long a pause must be and how much breathing room to keep. Gaps longer than 3 seconds are treated as B-roll and kept by default.
    - Red marks under the seek bar show what's cut; playback skips them. Each piece in the cut list can be restored on its own, and the restore-all button next to the totals goes back to the original.
-   - **Source / Final cut** (on the tool bar, or `P`): the final-cut view shows the video as it will be exported. The seek bar, ruler and clock use the exported length, cut parts are joined up, and you can keep cutting. To bring back a cut line, switch to Source and restore it.
+   - **Source / Final cut** (on the tool bar, or `P`): the final-cut view shows the video as it will be exported. The seek bar, ruler and clock use the exported length, cut parts are joined up, and you can keep cutting. The Subtitles tab follows too: cut lines are left out and the times are final-cut times (a time you type there is taken as final-cut time). To bring back a cut line, switch to Source and restore it.
    - **Re-record a line or add a voice-over** (optional): see below.
 5. **Style**: on the **Style** tab, adjust font, size, color, outline, background box and position, with a live preview. **Exact preview** (the picture button at the right end of the tool bar) shows the frame exactly as the export will render it. Save a style as a preset to reuse it.
 6. **Export**, on the **Export** tab:
-   - **Download SRT**: just the subtitle file. If you made cuts, its timing matches the cut video.
+   - **Download SRT**: just the subtitle file. If you made cuts, it asks which version: **Final cut** (only the kept lines, timed to the cut video, to go with the exported video) or **Original** (every line, timed to the original video).
    - **Export video**: check “Burn subtitles into the video” for a finished video; uncheck it to export only the rough cut.
    - **Fast** mode uses Intel integrated-graphics hardware encoding and falls back to the CPU if there's none. **High quality** always encodes on the CPU: slower, but better quality.
 
@@ -331,11 +331,11 @@ py -m venv .venv
    - **按时间剪**：播放到要剪的开头按 `I`，到结尾按 `O`，再按 `Delete`（也可以点工具栏上的括号和剪刀按钮）。也可以在进度条下方的细条上按住拖动选一段。耳机按钮可以先听剪完后接得顺不顺。
    - **去停顿**：一键剪掉说话之间的空白，可以设置多长的停顿才剪、保留多少留白。超过 3 秒的空白默认当作空镜保留。
    - 进度条下方的红条就是剪掉的部分，播放时会自动跳过。“剪掉的片段”列表里每段都能单独恢复，总时长旁边的“全部恢复”按钮一键回到原样。
-   - **原片 / 成片**（工具栏上，或按 `P`）：成片视图显示导出后的样子，进度条、刻度和时间都是导出后的长度，剪掉的部分自动接上，还可以接着剪。想加回剪掉的句子，切回原片恢复它。
+   - **原片 / 成片**（工具栏上，或按 `P`）：成片视图显示导出后的样子，进度条、刻度和时间都是导出后的长度，剪掉的部分自动接上，还可以接着剪。“字幕”页也跟着变：不显示剪掉的字幕，时间按成片算（在这里改时间也按成片时间填）。想加回剪掉的句子，切回原片恢复它。
    - **重录一句、加旁白**（可选）：见下面。
 5. **样式**：调整字体、字号、颜色、描边、底框和位置，画面上实时看到效果。点 **精确预览**（工具栏最右边的图片按钮）可以看导出时真实渲染出来的画面。调好的样式可以存为预设。
 6. **导出**：
-   - **下载 SRT**：只要字幕文件。有剪辑时，字幕时间会对齐剪辑后的视频。
+   - **下载 SRT**：只要字幕文件。有剪辑时会问你要哪个版本：**成片字幕**（只有留下的句子，时间对齐剪好的视频，和导出的视频配套）或**原片字幕**（全部句子，时间对齐原视频）。
    - **导出视频**：勾选“把字幕烧录进画面”得到带字幕的成片；不勾选就只导出粗剪后的视频。
    - **快速** 模式用英特尔核显硬件编码，速度很快；电脑没有英特尔核显时会自动改用 CPU 编码。**高画质** 模式始终用 CPU 编码，更慢，但画质更好。
 

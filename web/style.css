@@ -240,6 +240,8 @@ textarea { width: 100%; resize: vertical; }
 .cue.long textarea { color: #f5c451; }
 .cue.cut textarea { text-decoration: line-through; color: var(--dim); }
 .cue.cut .cue-idx::after { content: "剪"; display: block; color: var(--danger); font-size: 11px; }
+/* Final-cut view: the cut lines are left out of the list (switch to the source view to see them) */
+.cues.final .cue.cut { display: none; }
 
 /* Cut tab */
 .panel[data-panel=clip] { overflow: hidden; gap: 0; }
@@ -359,6 +361,14 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
   border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
 }
 .modal-box.wide { width: min(1100px, 94vw); }
+.modal-box.narrow { width: min(420px, 92vw); }
+/* SRT download: one card per version */
+.srt-opt {
+  display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); color: var(--text); text-decoration: none;
+}
+.srt-opt:hover { border-color: var(--accent); }
+.srt-opt span { color: var(--dim); font-size: 12.5px; line-height: 1.5; }
 .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 600; }
 #shotWho { flex: 1; font-weight: 400; }
 .modal-foot { display: flex; justify-content: space-between; align-items: center; }
