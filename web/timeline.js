@@ -3,29 +3,64 @@
    tl.a..tl.b (source seconds), with a time ruler above it. The wheel over the bar zooms around the mouse; Shift+wheel, a sideways swipe or the
    overview line above the bar pans; while the video plays the window pages along with the playhead.
    Fine edits land on whole frames, rounded the same way as the export (cutting.keep_segments), so the frame you
-   pick is the frame that gets cut. */
+   pick is the frame that gets cut.
+   Final-cut view (the 原片 / 成片 switch on the timeline tool bar, P): the bar, ruler and clock show the exported video's own
+   time, with every cut left out and the pieces joined, and playback skips the cuts. Cutting still works there; cut
+   parts are restored on the source view (原片). The window tl.a..tl.b is then in output seconds; tlX / tlT convert. */
 const tl = { a: 0, b: 0, lastT: -1, busy: false };
+/** keep: [[a, b, o]] = source a..b is kept and starts at output time o; pieces like the export's, on whole frames */
+const finalCut = { on: false, keep: [], out: 0 };
 const TL_MIN = 1;         // narrowest window, seconds (about 30 frames across the bar)
 const TL_STEP = 2;        // zoom factor of the buttons and the + / - keys
 const TL_EDGE_PX = 5;     // how close to the end of a red mark the mouse must be to drag it
 
-function tlDur() { return (state.project && state.project.meta.duration) || 0; }
+function srcDur() { return (state.project && state.project.meta.duration) || 0; }
+/** Length the bar shows: the source video, or the final cut in preview */
+function tlDur() { return finalCut.on ? finalCut.out : srcDur(); }
 /** Show the whole video (a project was opened) */
-function tlReset() { tl.a = 0; tl.b = tlDur(); tl.lastT = -1; }
-function tlZoomed() { return tl.b - tl.a < tlDur() - 1e-6; }
-/** Place of a time in the window: 0..1 inside it, below 0 / above 1 outside */
-function tlPos(t) { return (t - tl.a) / ((tl.b - tl.a) || 1); }
-/** left / width style of a span drawn on the bar, clipped to the window; "" when none of it is visible */
-function tlSpan(a, b) {
-  const x = Math.max(a, tl.a), y = Math.min(b, tl.b);
-  if (y < x || (y === x && a !== b)) return "";
-  return `left:${(tlPos(x) * 100).toFixed(3)}%;width:${((y - x) / (tl.b - tl.a) * 100).toFixed(3)}%`;
+function tlReset() {
+  finalCut.on = false;
+  finalCut.keep = [];
+  finalCut.out = 0;
+  finalCutUi();
+  tl.a = 0; tl.b = tlDur(); tl.lastT = -1;
 }
-/** Time under the mouse, kept inside the window */
-function tlTimeAt(clientX) {
+function tlZoomed() { return tl.b - tl.a < tlDur() - 1e-6; }
+/** Source seconds -> the bar's time axis (in preview: time in the final cut; a cut part sits where it was cut out) */
+function tlX(t) {
+  if (!finalCut.on) return t;
+  const K = finalCut.keep;
+  let lo = 0, hi = K.length - 1, k = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (K[m][0] <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+  return k < 0 ? 0 : K[k][2] + Math.min(t, K[k][1]) - K[k][0];
+}
+/** The bar's time axis -> source seconds (in preview never inside a cut) */
+function tlT(x) {
+  if (!finalCut.on) return x;
+  const K = finalCut.keep;
+  if (!K.length) return 0;
+  let lo = 0, hi = K.length - 1, k = 0;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (K[m][2] <= x) { k = m; lo = m + 1; } else hi = m - 1; }
+  return Math.min(K[k][1], K[k][0] + Math.max(0, x - K[k][2]));
+}
+/** Place of a source time in the window: 0..1 inside it, below 0 / above 1 outside */
+function tlPos(t) { return tlPosX(tlX(t)); }
+/** The same for a point on the bar's axis */
+function tlPosX(x) { return (x - tl.a) / ((tl.b - tl.a) || 1); }
+/** left / width style of a span (source seconds) drawn on the bar, clipped to the window; "" when none of it is
+ *  visible (in preview a cut part has no width, so the red marks go away) */
+function tlSpan(a, b) {
+  const xa = tlX(a), xb = tlX(b), x = Math.max(xa, tl.a), y = Math.min(xb, tl.b);
+  if (y < x || (y === x && a !== b)) return "";
+  return `left:${(tlPosX(x) * 100).toFixed(3)}%;width:${((y - x) / (tl.b - tl.a) * 100).toFixed(3)}%`;
+}
+/** Point on the bar's axis under the mouse, kept inside the window */
+function tlAxisAt(clientX) {
   const r = $("#cutStrip").getBoundingClientRect();
   return tl.a + Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * (tl.b - tl.a);
 }
+/** Source time under the mouse */
+function tlTimeAt(clientX) { return tlT(tlAxisAt(clientX)); }
 
 // ---------------------------------------------------------------------------
 // Frames
@@ -39,8 +74,14 @@ function frameEdge(t) { const f = projFps(); return f ? Math.round(t * f) / f : 
 /** One frame back / forward. The time goes to the middle of the frame, so the browser shows exactly that frame. */
 function stepFrame(n) {
   video.pause();
-  const f = projFps(), end = video.duration || tlDur();
-  if (!f) { video.currentTime = Math.min(end, Math.max(0, video.currentTime + n * 0.04)); return; }
+  const f = projFps(), end = video.duration || srcDur();
+  if (!f) { video.currentTime = Math.min(end, tlT(Math.max(0, tlX(video.currentTime) + n * 0.04))); return; }
+  if (finalCut.on) {
+    // Count frames of the final cut: after the last frame before a cut comes the first frame after it
+    const t = tlT(Math.max(0, tlX((frameAt(video.currentTime) + 0.5) / f) + n / f));
+    video.currentTime = Math.min(end, (frameAt(t) + 0.5) / f);
+    return;
+  }
   video.currentTime = Math.min(end, (Math.max(0, frameAt(video.currentTime) + n) + 0.5) / f);
 }
 
@@ -55,15 +96,15 @@ function tlSetView(a, w) {
   tl.b = tl.a + w;
   renderTimeline();
 }
-/** Zoom by f (below 1 = in), keeping time `at` at the same place on screen */
+/** Zoom by f (below 1 = in), keeping the point `at` (on the bar's axis) at the same place on screen */
 function tlZoom(f, at) {
-  const w = tl.b - tl.a, k = Math.min(1, Math.max(0, tlPos(at))), nw = w * f;
+  const w = tl.b - tl.a, k = Math.min(1, Math.max(0, tlPosX(at))), nw = w * f;
   tlSetView(at - k * nw, nw);
 }
 /** Buttons and keys zoom around the playhead; when it is outside the window, around the middle */
 function tlZoomKey(f) {
-  const t = video.currentTime;
-  tlZoom(f, t >= tl.a && t <= tl.b ? t : (tl.a + tl.b) / 2);
+  const x = tlX(video.currentTime);
+  tlZoom(f, x >= tl.a && x <= tl.b ? x : (tl.a + tl.b) / 2);
 }
 function tlFit() { tlSetView(0, tlDur()); }
 
@@ -72,10 +113,65 @@ function tlFollow() {
   const t = video.currentTime, first = tl.lastT < 0;   // first look after opening: only note where the playhead is
   if (t === tl.lastT) return;
   tl.lastT = t;
-  if (first || !tlZoomed() || tl.busy || seeking || (t >= tl.a && t <= tl.b)) return;
-  const w = tl.b - tl.a;
+  if (first || !tlZoomed() || tl.busy || seeking) return;
+  const x = tlX(t), w = tl.b - tl.a;
+  if (x >= tl.a && x <= tl.b) return;
   // Played on past the right edge: turn the page, keeping a sliver of the old window; any other jump: centre on it
-  tlSetView(!video.paused && t > tl.b && t - tl.b < w / 2 ? t - w * 0.05 : t - w / 2, w);
+  tlSetView(!video.paused && x > tl.b && x - tl.b < w / 2 ? x - w * 0.05 : x - w / 2, w);
+}
+
+// ---------------------------------------------------------------------------
+// Final-cut view
+// ---------------------------------------------------------------------------
+/** After every change to the cuts (app.js recomputeEdit): the pieces the export keeps, as cutting.keep_segments
+ *  makes them (gaps up to 0.05 s dropped, ends on whole frames), so the length shown is the exported length */
+function finalCutBuild() {
+  const D = srcDur(), f = projFps(), keep = [];
+  let o = 0, t = 0;
+  const add = (a, b) => {
+    if (b - a <= 0.05) return;
+    if (f) { a = Math.round(a * f) / f; b = Math.round(b * f) / f; if (b - a < 1 / f - 1e-9) return; }
+    keep.push([a, b, o]);
+    o += b - a;
+  };
+  for (const [a, b] of state.removed) { add(t, a); t = Math.max(t, b); }
+  add(t, D);
+  const was = finalCut.out, w = tl.b - tl.a;
+  finalCut.keep = keep;
+  finalCut.out = o;
+  if (!finalCut.on) return;
+  if (!o) {   // everything is cut now: back to the source
+    finalCut.on = false;
+    finalCutUi();
+    tl.a = 0; tl.b = srcDur();
+    toast(tr("final.empty"), true);
+    return;
+  }
+  // The length changed: a whole view stays whole, a zoomed one stays inside
+  if (w >= was - 1e-6 || w >= o) { tl.a = 0; tl.b = o; }
+  else { tl.a = Math.min(tl.a, o - w); tl.b = tl.a + w; }
+}
+/** Switch between the source view and the final-cut view, keeping the same part of the video in view */
+function finalCutSet(on) {
+  if (!state.project || on === finalCut.on) return;
+  if (on && !finalCut.out) return toast(tr("final.empty"), true);
+  const full = !tlZoomed(), a = tlT(tl.a), b = tlT(tl.b);   // the window in source seconds
+  finalCut.on = on;
+  finalCutUi();
+  if (on) {   // paused on a cut part: show the first frame after it instead, as the final cut would
+    const t = video.currentTime, s = tlT(tlX(t));
+    if (Math.abs(s - t) > 1e-3) video.currentTime = s;
+  }
+  if (full) tlSetView(0, tlDur());
+  else tlSetView(tlX(a), tlX(b) - tlX(a));
+  renderEditViews();   // app.js: the cut tab hides or shows the cut lines
+}
+/** The 原片 / 成片 switch on the timeline tool bar, and the duration in blue for the final cut */
+function finalCutUi() {
+  const on = finalCut.on;
+  $("#timeDur").classList.toggle("final", on);
+  $$("#viewSwitch button").forEach((b) => b.classList.toggle("on", (b.dataset.view === "final") === on));
+  $("#skipCutsRow").classList.toggle("hidden", on);   // the final-cut view always skips them
 }
 
 // ---------------------------------------------------------------------------
@@ -88,12 +184,18 @@ function renderTimeline() {
   placeRangeMark();
   updateTransport();   // app.js
 }
-/** Red cut marks, clip seam ticks, the time ruler, frame ticks, the overview line and the zoom buttons */
+/** Red cut marks (in preview: a thin line where two kept pieces meet), clip seam ticks, the time ruler, frame ticks,
+ *  the overview line and the zoom buttons */
 function renderBarMarks() {
-  $("#cutMarks").innerHTML = state.removed.map(([a, b]) => {
-    const s = tlSpan(a, b);
-    return s && `<div style="${s}"></div>`;
-  }).join("");
+  $("#cutMarks").innerHTML = finalCut.on
+    ? finalCut.keep.slice(1).map(([, , o]) => {
+      const x = tlPosX(o);
+      return x < 0 || x > 1 ? "" : `<div class="join" style="left:${(x * 100).toFixed(3)}%"></div>`;
+    }).join("")
+    : state.removed.map(([a, b]) => {
+      const s = tlSpan(a, b);
+      return s && `<div style="${s}"></div>`;
+    }).join("");
   renderSeams();   // app.js
   renderRuler();
   renderZoomUi();
@@ -105,8 +207,8 @@ function placeRangeMark() {
   mark.classList.toggle("hidden", !s);
   if (!s) return;
   mark.style.cssText = s;
-  mark.classList.toggle("open-start", a === null || x < tl.a);
-  mark.classList.toggle("open-end", b === null || y > tl.b);
+  mark.classList.toggle("open-start", a === null || tlX(x) < tl.a);
+  mark.classList.toggle("open-end", b === null || tlX(y) > tl.b);
 }
 function renderZoomUi() {
   const dur = tlDur(), w = tl.b - tl.a, f = projFps(), zoomed = tlZoomed();
@@ -114,11 +216,13 @@ function renderZoomUi() {
   fit.disabled = !zoomed;
   // Fixed-width label (a changing width would resize the bar under the mouse); the frame count goes in the tooltip
   fit.textContent = zoomed ? tr("zoom.span", { s: w < 10 ? w.toFixed(1) : String(Math.round(w)) }) : tr("zoom.all");
-  fit.title = tr("zoom.fit") + (zoomed && f ? tr("zoom.frames", { n: Math.round(w * f) }) : "");
+  setTitle(fit, tr("zoom.fit") + (zoomed && f ? tr("zoom.frames", { n: Math.round(w * f) }) : ""));   // app.js
   $("#btnZoomIn").disabled = !dur || w <= Math.min(TL_MIN, dur) + 1e-6;
   $("#btnZoomOut").disabled = !zoomed;
   $("#tlMap").classList.toggle("hidden", !zoomed);
   if (zoomed) $("#tlWin").style.cssText = `left:${(tl.a / dur * 100).toFixed(3)}%;width:${(w / dur * 100).toFixed(3)}%`;
+  setTitle($("#timeDur"), finalCut.on ? tr("final.dur", { orig: fmtTime(srcDur()) }) : "");
+  setTitle($("#cutStrip"), tr(finalCut.on ? "final.strip" : "player.strip"));
   // Frame ticks on the strip once frames are far enough apart to tell apart
   const strip = $("#cutStrip"), px = f && w ? strip.clientWidth / (w * f) : 0;
   if (px >= 6) {
@@ -159,7 +263,7 @@ function renderRuler() {
   const major = steps.find((s) => s * px >= RULER_LABEL_PX) || steps[steps.length - 1];
   // Small ticks: the finest step that divides the labelled one and still leaves room between ticks
   const minor = steps.find((s) => s < major - 1e-9 && s * px >= RULER_TICK_PX && Math.abs(major / s - Math.round(major / s)) < 1e-6);
-  const left = (t) => `left:${(tlPos(t) * 100).toFixed(3)}%`, html = [];
+  const left = (x) => `left:${(tlPosX(x) * 100).toFixed(3)}%`, html = [];
   if (minor) {
     for (let k = Math.ceil(tl.a / minor - 1e-6); k * minor <= tl.b + 1e-9; k++) {
       const r = k * minor / major;
@@ -172,12 +276,12 @@ function renderRuler() {
   box.innerHTML = html.join("");
 }
 
-// Click or drag on the ruler: jump there
-$("#tlRuler").addEventListener("mousedown", (e) => {
+/** Press and drag on the ruler: the playhead follows the mouse */
+function tlScrub(e) {
   if (!state.project || e.button !== 0) return;
   e.preventDefault();
   tl.busy = true;
-  const go = (ev) => { video.currentTime = Math.min(video.duration || tlDur(), tlTimeAt(ev.clientX)); };
+  const go = (ev) => { video.currentTime = Math.min(video.duration || srcDur(), tlTimeAt(ev.clientX)); };
   const up = () => {
     tl.busy = false;
     document.removeEventListener("mousemove", go);
@@ -186,13 +290,15 @@ $("#tlRuler").addEventListener("mousedown", (e) => {
   go(e);
   document.addEventListener("mousemove", go);
   document.addEventListener("mouseup", up);
-});
+}
+$("#tlRuler").addEventListener("mousedown", tlScrub);
 
 // ---------------------------------------------------------------------------
 // Dragging the end of a red mark
 // ---------------------------------------------------------------------------
 /** End of a red mark within a few pixels of the mouse: {t, side: "a" (start) / "b" (end), seg} */
 function cutEdgeAt(clientX) {
+  if (finalCut.on) return null;   // the preview is for watching; cut points are moved on the source
   const r = $("#cutStrip").getBoundingClientRect(), px = r.width / ((tl.b - tl.a) || 1);
   let best = null;
   for (const seg of state.removed) {
@@ -223,7 +329,7 @@ function dragCutEdge(edge, t, base) {
   } else {
     hi = t = Math.max(t, a + min);
     state.edit.cuts = mergeRanges(t > b ? [...base, [b, t]] : subtractRange(base, t, b));
-    video.currentTime = Math.min(video.duration || tlDur(), t + (f ? 0.5 / f : 0.01));  // first frame kept after it
+    video.currentTime = Math.min(video.duration || srcDur(), t + (f ? 0.5 / f : 0.01));  // first frame kept after it
   }
   recomputeEdit();
   // Words kept or dropped by the move can open a new seam over the mark; switch that off too
@@ -246,7 +352,7 @@ $(".seek-wrap").addEventListener("wheel", (e) => {
   const dx = (e.shiftKey ? e.deltaX || e.deltaY : e.deltaX) * unit, dy = e.shiftKey ? 0 : e.deltaY * unit;
   const w = tl.b - tl.a;
   if (Math.abs(dx) > Math.abs(dy)) tlSetView(tl.a + dx / ($("#cutStrip").clientWidth || 1) * w, w);
-  else tlZoom(Math.exp(dy * 0.003), tlTimeAt(e.clientX));
+  else tlZoom(Math.exp(dy * 0.003), tlAxisAt(e.clientX));
 }, { passive: false });
 
 // Overview line above the bar: drag the window, or click elsewhere to centre it there
@@ -272,4 +378,7 @@ $("#tlMap").addEventListener("mousedown", (e) => {
 $("#btnZoomIn").onclick = () => tlZoomKey(1 / TL_STEP);
 $("#btnZoomOut").onclick = () => tlZoomKey(TL_STEP);
 $("#btnZoomFit").onclick = tlFit;
+$("#btnPrevFrame").onclick = () => stepFrame(-1);
+$("#btnNextFrame").onclick = () => stepFrame(1);
+$$("#viewSwitch button").forEach((b) => { b.onclick = () => finalCutSet(b.dataset.view === "final"); });
 window.addEventListener("resize", () => renderTimeline());

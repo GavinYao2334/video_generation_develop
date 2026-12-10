@@ -7,6 +7,27 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- Line icons for the editor toolbars (24 x 24, drawn with the text colour) -->
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M11 4c-2.2 0-3.2 1-3.2 3v2.2c0 1.7-1 2.8-2.8 2.8 1.8 0 2.8 1.1 2.8 2.8V17c0 2 1 3 3.2 3"/><path d="M14 8v8"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M13 4c2.2 0 3.2 1 3.2 3v2.2c0 1.7 1 2.8 2.8 2.8-1.8 0-2.8 1.1-2.8 2.8V17c0 2-1 3-3.2 3"/><path d="M10 8v8"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.8"/><circle cx="6" cy="18" r="2.8"/><path d="M8.2 7.8 20 19M8.2 16.2 20 5"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-restore-all" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v5h5"/></symbol>
+  <symbol id="i-listen" viewBox="0 0 24 24"><path d="M4 17v-5a8 8 0 0 1 16 0v5"/><path d="M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 6v12"/><path d="M18 6.5v11l-8-5.5z" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 6v12"/><path d="M6 6.5v11l8-5.5z" fill="currentColor"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.6-4.6M8 10.5h5M10.5 8v5"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.6-4.6M8 10.5h5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6.5 16l4-4.5 3 3 2-2 2.5 3.5"/><circle cx="15.5" cy="9" r="1.3"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24"><path d="M3 19h5M16 19h5"/><path d="M5 15.5C6.5 9 17.5 9 19 15.5"/><path d="M15.8 14.6l3.2.9.9-3.2"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8z"/><path d="M18.5 3v4M16.5 5h4"/></symbol>
+  <symbol id="i-gap" viewBox="0 0 24 24"><path d="M4 6v12M20 6v12"/><path d="M7 12h4M9 9.5l2.5 2.5L9 14.5M17 12h-4M15 9.5 12.5 12l2.5 2.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+</svg>
 <!-- Translatable text: data-i18n / data-i18n-html / data-i18n-title keys from i18n.js.
      The Chinese text written here is only the default; i18n.js is the source of truth. -->
 <header class="topbar">
@@ -247,9 +268,38 @@
       <div class="overlay" id="overlay"></div>
       <div class="stage-msg hidden" id="stageMsg"></div>
     </div>
+    <!-- Timeline: a tool bar (range tools · playback · view and zoom), then the ruler, seek bar and cut strip -->
     <div class="transport">
-      <button class="btn icon" id="btnPlay" data-i18n-title="player.play" title="播放/暂停 (空格)">▶</button>
-      <span class="time" id="timeNow">00:00.00</span>
+      <div class="tl-bar">
+        <div class="tl-tools">
+          <button class="btn icon small ghost" id="btnIn" data-i18n-title="clip.inTitle" title="设开头（I）：当前这一帧作为要剪的区间的开头"><svg class="ic"><use href="#i-in"/></svg></button>
+          <button class="btn icon small ghost" id="btnOut" data-i18n-title="clip.outTitle" title="设结尾（O）：当前这一帧作为区间的结尾（包含这一帧）"><svg class="ic"><use href="#i-out"/></svg></button>
+          <button class="btn icon small ghost" id="btnRangeCut" disabled data-i18n-title="clip.rangeCutTitle" title="剪掉选中的区间（Delete）"><svg class="ic"><use href="#i-cut"/></svg></button>
+          <button class="btn icon small ghost" id="btnRangePlay" disabled data-i18n-title="clip.previewTitle" title="试听：从选区前 2 秒开始播放，听一下剪掉以后接得顺不顺"><svg class="ic"><use href="#i-listen"/></svg></button>
+          <span class="range-info" id="rangeInfo" data-i18n="clip.noRange">还没有选区</span>
+          <button class="tip" data-note="noteRange">?</button>
+          <p class="note hidden" id="noteRange" data-i18n-html="clip.noteRange">播放到要剪的开头按 <code>I</code>，到结尾按 <code>O</code>（工具栏上的两个括号按钮也一样），再按 <code>Delete</code> 剪掉；也可以在进度条下方的细条上按住拖动选一段。选中已剪的片段再按 <code>Delete</code> 就恢复。<br>要精确到帧：在进度条上滚动鼠标滚轮放大时间轴（也可以按 <code>+</code> <code>-</code>，<code>0</code> 回到整条），按 <code>,</code> <code>.</code> 一帧一帧移动，<code>I</code> 和 <code>O</code> 都包含当前这一帧；拖红条的两端可以逐帧挪动剪辑点。</p>
+        </div>
+        <div class="tl-play">
+          <button class="btn icon small ghost" id="btnPrevFrame" data-i18n-title="player.prevFrame" title="上一帧（,）"><svg class="ic"><use href="#i-prev"/></svg></button>
+          <button class="btn icon play-btn" id="btnPlay" data-i18n-title="player.play" title="播放/暂停 (空格)"><svg class="ic on-paused"><use href="#i-play"/></svg><svg class="ic on-playing"><use href="#i-pause"/></svg></button>
+          <button class="btn icon small ghost" id="btnNextFrame" data-i18n-title="player.nextFrame" title="下一帧（.）"><svg class="ic"><use href="#i-next"/></svg></button>
+          <span class="time" id="timeNow">00:00.00</span><span class="time dim">/</span><span class="time dim" id="timeDur">00:00.00</span>
+        </div>
+        <div class="tl-view">
+          <!-- Source / final-cut view (timeline.js finalCutSet): two views of the same cuts -->
+          <div class="seg-switch" id="viewSwitch" data-i18n-title="view.title" title="原片：显示全部内容，剪掉的标红，可以恢复、拖剪辑点。成片：只显示留下的部分，剪掉的自动接上，可以接着剪。两边改的是同一份剪辑（P 键切换）"><button class="on" data-view="src" data-i18n="view.src">原片</button><button data-view="final" data-i18n="view.final">成片</button></div>
+          <label class="btn icon small ghost tgl" id="skipCutsRow" data-i18n-title="clip.skipTitle" title="原片视图下播放时跳过剪掉的部分（亮着 = 跳过）。关掉可以回看剪掉了什么"><input type="checkbox" id="skipCuts" checked><svg class="ic"><use href="#i-skip"/></svg></label>
+          <span class="tl-sep"></span>
+          <div class="zoom-ctl">
+            <button class="btn icon small ghost" id="btnZoomOut" data-i18n-title="zoom.out" title="缩小时间轴（-）" disabled><svg class="ic"><use href="#i-zoom-out"/></svg></button>
+            <button class="btn ghost small" id="btnZoomFit" data-i18n="zoom.all" data-i18n-title="zoom.fit" title="显示整条视频（0）" disabled>全部</button>
+            <button class="btn icon small ghost" id="btnZoomIn" data-i18n-title="zoom.in" title="放大时间轴（+）。也可以在进度条上滚动鼠标滚轮，Shift+滚轮左右移动"><svg class="ic"><use href="#i-zoom-in"/></svg></button>
+          </div>
+          <span class="tl-sep"></span>
+          <button class="btn icon small ghost" id="btnExact" data-i18n-title="player.exactTitle" title="精确预览：用导出时的引擎把当前这一帧连同字幕画成一张图，和导出后完全一样（只是一张图，不是视频）"><svg class="ic"><use href="#i-image"/></svg></button>
+        </div>
+      </div>
       <div class="seek-wrap">
         <!-- Zoomed in: where the shown window is in the whole video (timeline.js) -->
         <div class="tl-map hidden" id="tlMap" data-i18n-title="zoom.map" title="正在看的是整条视频里的这一段，拖动可以左右移动"><div id="tlWin"></div></div>
@@ -263,13 +313,6 @@
           <div class="range-mark hidden" id="rangeMark"></div>
         </div>
       </div>
-      <span class="time dim" id="timeDur">00:00.00</span>
-      <div class="zoom-ctl">
-        <button class="btn icon small" id="btnZoomOut" data-i18n-title="zoom.out" title="缩小时间轴（-）" disabled>−</button>
-        <button class="btn ghost small" id="btnZoomFit" data-i18n="zoom.all" data-i18n-title="zoom.fit" title="显示整条视频（0）" disabled>全部</button>
-        <button class="btn icon small" id="btnZoomIn" data-i18n-title="zoom.in" title="放大时间轴（+）。也可以在进度条上滚动鼠标滚轮，Shift+滚轮左右移动">+</button>
-      </div>
-      <button class="btn ghost" id="btnExact" data-i18n="player.exact" data-i18n-title="player.exactTitle" title="用导出时同样的引擎渲染当前画面">精确预览</button>
     </div>
   </section>
 
@@ -299,7 +342,7 @@
           <option value="en" data-i18n="fix.langEn">只查英文</option>
         </select>
         <button class="btn ghost small" id="btnTranslate" data-i18n="trans.run" data-i18n-title="trans.runTitle" title="让大模型把字幕翻成英文：只翻没剪掉的、还没有英文或中文改过的行（会产生费用，开始前先估算）">翻译成英文</button>
-        <button class="tip" data-note="noteSubAi">i</button>
+        <button class="tip" data-note="noteSubAi">?</button>
       </div>
       <p class="note hidden" id="noteSubAi" data-i18n="subai.note">AI 纠错：大模型读没剪掉的字幕（剪掉的行不发，省钱），按上下文找出识别错的字（同音字、地名店名等），一条条列出来，点“改”才会改。翻译成英文：把没剪掉的字幕逐行翻成英文，之后在“样式”里选显示中文、英文还是中英双语。两个都会产生费用，开始前先估算。</p>
       <div class="job hidden" id="subAiJob"><div class="job-bar"><div></div></div><span></span></div>
@@ -319,83 +362,92 @@
       <div class="cues" id="cues"></div>
     </div>
 
-    <!-- Cut: only records which time ranges are cut; the original video and subtitles stay untouched and can be restored any time -->
+    <!-- Cut: only records which time ranges are cut; the original video and subtitles stay untouched and can be restored any time.
+         Totals on top, one tool at a time (AI suggestions / pause removal / cut list, foldable), then the transcript -->
     <div class="panel hidden" data-panel="clip">
-      <!-- Top: cut controls (scroll when long, at most half the height); bottom: the transcript -->
-      <div class="clip-ctrl">
-      <div class="clip-sum">
-        <span id="clipSum" data-i18n="clip.none">还没有剪辑</span>
-        <button class="btn ghost small" id="btnRestoreAll" data-i18n="clip.restoreAll" data-i18n-title="clip.restoreAllTitle" title="恢复所有剪掉的句子和停顿">全部恢复</button>
-      </div>
-      <label class="inline" data-i18n-title="clip.skipTitle" title="取消勾选可以回看剪掉了什么"><input type="checkbox" id="skipCuts" checked> <span data-i18n="clip.skip">播放时跳过剪掉的部分</span></label>
-
-      <!-- Edit suggestions (review.js): local rules + the text model; accepting one is an ordinary text cut -->
-      <h4><span data-i18n="ai.title">AI 建议</span> <button class="tip" data-note="noteAi">i</button></h4>
-      <p class="note hidden" id="noteAi" data-i18n="ai.note">找出可以删的地方：口头禅和结巴由本机规则找（免费）；重录、说一半、跑题由大模型读字幕来找（会产生费用，开始前先估算）。每条建议点“删掉”才会剪，和手动剪的一样，可以撤销、恢复。</p>
-      <div class="ai-opts">
-        <label class="inline"><input type="radio" name="aiMode" value="trim" checked> <span data-i18n="ai.trim">精剪：去掉重录、说一半、口头禅</span></label>
-        <label class="inline"><input type="radio" name="aiMode" value="best"> <span data-i18n="ai.best">精华：只留最好的几段，合计约</span> <input type="number" id="aiTarget" min="5" max="3600" step="5"> <span data-i18n="ai.sec">秒</span></label>
-        <input id="aiNote" class="ai-note" maxlength="200" data-i18n-placeholder="ai.notePh" placeholder="要求（可不填），比如：重点讲吃的，路上的部分可以删">
-      </div>
-      <div class="toolbar">
-        <button class="btn ghost small" id="btnAiLocal" data-i18n="ai.local" data-i18n-title="ai.localTitle" title="只用本机规则找口头禅和结巴，免费">查口头禅</button>
-        <button class="btn primary small" id="btnAiRun" data-i18n="ai.run" data-i18n-title="ai.runTitle" title="把字幕发给大模型，找重录、说一半、跑题（会产生费用，开始前先估算）">AI 检查</button>
-        <span class="hint" id="aiInfo"></span>
-      </div>
-      <div class="job hidden" id="aiJob"><div class="job-bar"><div></div></div><span></span></div>
-      <div class="ai-box hidden" id="aiBox">
-        <div class="ai-head">
-          <span id="aiSum"></span><span class="spacer"></span>
-          <button class="btn small" id="btnAiAll" data-i18n="ai.acceptAll" data-i18n-title="ai.acceptAllTitle" title="照做所有待处理的建议：该删的删掉，该恢复的恢复（可以 Ctrl+Z 撤销）">全部接受</button>
-          <button class="btn ghost small" id="btnAiIgnoreAll" data-i18n="ai.ignoreAll">全部忽略</button>
-          <button class="btn ghost small icon" id="btnAiClear" data-i18n-title="ai.clear" title="清空这些建议（已经删掉的内容不受影响）">✕</button>
+      <div class="clip-head">
+        <div class="clip-stat">
+          <div class="clip-len" id="clipSum" data-i18n="clip.none">还没有剪辑</div>
+          <div class="hint" id="clipSub"></div>
         </div>
-        <div class="ai-hl" id="aiHl"></div>
-        <div class="ai-list" id="aiList"></div>
-      </div>
-      <!-- Follow-up requests: one sentence at a time, the answer becomes suggestions in the list above -->
-      <div class="ai-log" id="aiLog"></div>
-      <div class="ai-ask">
-        <input id="aiAskText" maxlength="300" data-i18n-placeholder="ai.askPh" placeholder="再提要求，比如：开头打招呼那两句也删掉 / 把讲驾照那句留着">
-        <button class="btn small" id="btnAiAsk" data-i18n="ai.ask" data-i18n-title="ai.askTitle" title="把这句要求发给大模型，它会给出要删或要恢复的行（会产生费用，发送前先估算）">发送</button>
+        <button class="btn icon small ghost" id="btnRestoreAll" data-i18n-title="clip.restoreAllTitle" title="全部恢复：恢复所有剪掉的句子和停顿"><svg class="ic"><use href="#i-restore-all"/></svg></button>
       </div>
 
-      <h4><span data-i18n="clip.byText">按文字剪</span> <button class="tip" data-note="noteText">i</button></h4>
-      <p class="note hidden" id="noteText" data-i18n-html="clip.noteText">点选句子（Shift 连选、Ctrl 多选），按 <code>Delete</code> 剪掉，再按一次恢复。只想剪半句，先到“字幕”页用 ✂ 拆开。</p>
-      <div class="toolbar">
-        <button class="btn small" id="btnCut" data-i18n="clip.cutSel">剪掉选中</button>
-        <button class="btn ghost small" id="btnUncut" data-i18n="clip.uncutSel">恢复选中</button>
+      <nav class="tool-tabs" id="clipTools">
+        <button data-tool="ai"><svg class="ic"><use href="#i-sparkle"/></svg><span data-i18n="ai.title">AI 建议</span></button>
+        <button data-tool="pause"><svg class="ic"><use href="#i-gap"/></svg><span data-i18n="clip.pause">去停顿</span></button>
+        <button data-tool="segs" data-i18n-title="clip.segsTitle" title="手动剪掉和按句子剪掉的片段（去停顿剪掉的不算在内）。点一段选中它，可以单独恢复"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="clip.segs">剪掉的片段</span><span class="badge hidden" id="segCount">0</span></button>
+        <button class="tool-fold" id="btnToolFold" data-i18n-title="clip.toolFold" title="收起 / 展开工具区，给文稿多留点地方"><svg class="ic"><use href="#i-chevron"/></svg></button>
+      </nav>
+
+      <div class="tool-body" id="toolBody">
+        <!-- Edit suggestions (review.js): local rules + the text model; accepting one is an ordinary text cut -->
+        <section class="tool" data-tool="ai">
+          <div class="tool-row">
+            <div class="seg-switch">
+              <label data-i18n-title="ai.trim" title="精剪：去掉重录、说一半、口头禅"><input type="radio" name="aiMode" value="trim" checked><span data-i18n="ai.trimShort">精剪</span></label>
+              <label data-i18n-title="ai.best" title="精华：只留最好的几段，合计大约右边填的秒数"><input type="radio" name="aiMode" value="best"><span data-i18n="ai.bestShort">精华</span></label>
+            </div>
+            <label class="inline" data-i18n-title="ai.best" title="精华：只留最好的几段，合计大约右边填的秒数"><span data-i18n="ai.about">约</span> <input type="number" id="aiTarget" min="5" max="3600" step="5"> <span data-i18n="ai.sec">秒</span></label>
+            <span class="spacer"></span>
+            <button class="tip" data-note="noteAi">?</button>
+          </div>
+          <p class="note hidden" id="noteAi" data-i18n="ai.note">找出可以删的地方：口头禅和结巴由本机规则找（免费）；重录、说一半、跑题由大模型读字幕来找（会产生费用，开始前先估算）。每条建议点“删掉”才会剪，和手动剪的一样，可以撤销、恢复。</p>
+          <input id="aiNote" class="ai-note" maxlength="200" data-i18n-placeholder="ai.notePh" placeholder="要求（可不填），比如：重点讲吃的，路上的部分可以删">
+          <div class="toolbar">
+            <button class="btn ghost small" id="btnAiLocal" data-i18n="ai.local" data-i18n-title="ai.localTitle" title="只用本机规则找口头禅和结巴，免费">查口头禅</button>
+            <button class="btn primary small" id="btnAiRun" data-i18n-title="ai.runTitle" title="把字幕发给大模型，找重录、说一半、跑题（会产生费用，开始前先估算）"><svg class="ic"><use href="#i-sparkle"/></svg><span data-i18n="ai.run">AI 检查</span></button>
+            <span class="hint" id="aiInfo"></span>
+          </div>
+          <div class="job hidden" id="aiJob"><div class="job-bar"><div></div></div><span></span></div>
+          <div class="ai-box hidden" id="aiBox">
+            <div class="ai-head">
+              <span id="aiSum"></span><span class="spacer"></span>
+              <button class="btn small" id="btnAiAll" data-i18n="ai.acceptAll" data-i18n-title="ai.acceptAllTitle" title="照做所有待处理的建议：该删的删掉，该恢复的恢复（可以 Ctrl+Z 撤销）">全部接受</button>
+              <button class="btn ghost small" id="btnAiIgnoreAll" data-i18n="ai.ignoreAll">全部忽略</button>
+              <button class="btn ghost small icon" id="btnAiClear" data-i18n-title="ai.clear" title="清空这些建议（已经删掉的内容不受影响）">✕</button>
+            </div>
+            <div class="ai-hl" id="aiHl"></div>
+            <div class="ai-list" id="aiList"></div>
+          </div>
+          <!-- Follow-up requests: one sentence at a time, the answer becomes suggestions in the list above -->
+          <div class="ai-log" id="aiLog"></div>
+          <div class="ai-ask">
+            <input id="aiAskText" maxlength="300" data-i18n-placeholder="ai.askPh" placeholder="再提要求，比如：开头打招呼那两句也删掉 / 把讲驾照那句留着">
+            <button class="btn small" id="btnAiAsk" data-i18n="ai.ask" data-i18n-title="ai.askTitle" title="把这句要求发给大模型，它会给出要删或要恢复的行（会产生费用，发送前先估算）">发送</button>
+          </div>
+        </section>
+
+        <section class="tool hidden" data-tool="pause">
+          <div class="pause-grid">
+            <label data-i18n-title="pause.minTitle" title="说话之间的空白超过这么长就剪掉"><span data-i18n="pause.min">停顿超过</span><span class="fld"><input type="number" id="pMin" min="0.2" max="5" step="0.1"><em data-i18n="pause.sec">秒</em></span></label>
+            <label data-i18n-title="pause.keepTitle" title="剪完后每处停顿前后各留这么多空白，听起来不急促"><span data-i18n="pause.keep">两头留白</span><span class="fld"><input type="number" id="pKeep" min="0" max="2" step="0.05"><em data-i18n="pause.sec">秒</em></span></label>
+            <label data-i18n-title="pause.maxTitle" title="比这还长的空白多半是空镜（风景、走路的镜头），保留不剪；填 0 就都剪"><span data-i18n="pause.max">空镜保留</span><span class="fld"><input type="number" id="pMax" min="0" max="120" step="0.5"><em data-i18n="pause.secUp">秒以上</em></span></label>
+          </div>
+          <div class="toolbar">
+            <button class="btn primary small" id="btnPause" data-i18n="clip.pauseBtn">去除停顿</button>
+            <span class="hint" id="pauseInfo"></span>
+            <span class="spacer"></span>
+            <button class="tip" data-note="notePause">?</button>
+          </div>
+          <p class="note hidden" id="notePause" data-i18n="clip.notePause">剪掉说话之间的空白，靠识别出的每个字的时间来找，不改字幕。文稿里的 ✂ / ⏸ 标记可以点击，单独切换某一处停顿。</p>
+        </section>
+
+        <section class="tool hidden" data-tool="segs">
+          <div class="seg-list" id="segList"></div>
+          <div class="hint" id="segEmpty" data-i18n="segs.empty">还没有剪掉的片段</div>
+        </section>
+      </div>
+
+      <div class="tx-bar">
+        <span class="tx-title" data-i18n="clip.byText">文稿</span>
+        <button class="tip" data-note="noteText">?</button>
         <span class="hint" id="selInfo"></span>
+        <span class="spacer"></span>
+        <button class="btn small" id="btnCut" data-i18n-title="clip.cutSelTitle" title="剪掉选中的句子（Delete）"><svg class="ic"><use href="#i-cut"/></svg><span data-i18n="clip.cutSel">剪掉</span></button>
+        <button class="btn ghost small" id="btnUncut" data-i18n-title="clip.uncutSelTitle" title="恢复选中的句子"><svg class="ic"><use href="#i-restore"/></svg><span data-i18n="clip.uncutSel">恢复</span></button>
       </div>
-
-      <h4><span data-i18n="clip.byTime">按时间剪</span> <button class="tip" data-note="noteRange">i</button></h4>
-      <p class="note hidden" id="noteRange" data-i18n-html="clip.noteRange">播放到要剪的开头按 <code>I</code>，到结尾按 <code>O</code>，再按 <code>Delete</code> 剪掉；也可以在进度条下方的细条上按住拖动选一段。选中已剪的片段再按 <code>Delete</code> 就恢复。<br>要精确到帧：在进度条上滚动鼠标滚轮放大时间轴（也可以按 <code>+</code> <code>-</code>，<code>0</code> 回到整条），按 <code>,</code> <code>.</code> 一帧一帧移动，<code>I</code> 和 <code>O</code> 都包含当前这一帧；拖红条的两端可以逐帧挪动剪辑点。</p>
-      <div class="toolbar">
-        <button class="btn ghost small" id="btnIn" data-i18n="clip.in" data-i18n-title="clip.inTitle" title="把当前位置设为开头 (I)">设开头 I</button>
-        <button class="btn ghost small" id="btnOut" data-i18n="clip.out" data-i18n-title="clip.outTitle" title="把当前位置设为结尾 (O)">设结尾 O</button>
-        <button class="btn small" id="btnRangeCut" data-i18n="clip.rangeCut">剪掉这段</button>
-        <button class="btn ghost small" id="btnRangePlay" data-i18n="clip.preview" data-i18n-title="clip.previewTitle" title="从选区前 2 秒开始播放，听一下衔接">试听</button>
-      </div>
-      <div class="hint range-info" id="rangeInfo" data-i18n="clip.noRange">还没有选区</div>
-
-      <h4><span data-i18n="clip.pause">去停顿</span> <button class="tip" data-note="notePause">i</button></h4>
-      <p class="note hidden" id="notePause" data-i18n="clip.notePause">剪掉说话之间的空白，靠识别出的每个字的时间来找，不改字幕。文稿里的 ✂ / ⏸ 标记可以点击，单独切换某一处停顿。</p>
-      <div class="pause-opts">
-        <span data-i18n="pause.s1">超过</span> <input type="number" id="pMin" min="0.2" max="5" step="0.1"> <span data-i18n="pause.s2">秒的停顿剪掉，</span>
-        <span data-i18n="pause.s3">留白</span> <input type="number" id="pKeep" min="0" max="2" step="0.05"> <span data-i18n="pause.s4">秒；</span>
-        <span data-i18n="pause.s5">长于</span> <input type="number" id="pMax" min="0" max="120" step="0.5"> <span data-i18n="pause.s6">秒的空白当作空镜保留（0 = 都剪）</span>
-      </div>
-      <div class="toolbar">
-        <button class="btn primary small" id="btnPause" data-i18n="clip.pauseBtn">去除停顿</button>
-        <span class="hint" id="pauseInfo"></span>
-      </div>
-
-      <details class="seg-box" id="segBox">
-        <summary id="segSum" data-i18n="clip.segs">剪掉的片段</summary>
-        <div class="seg-list" id="segList"></div>
-      </details>
-      </div>
-
+      <p class="note hidden" id="noteText" data-i18n-html="clip.noteText">点选句子（Shift 连选、Ctrl 多选），按 <code>Delete</code> 剪掉，再按一次恢复。只想剪半句，先到“字幕”页用 ✂ 拆开。</p>
       <div class="transcript" id="transcript"></div>
     </div>
 

@@ -410,12 +410,15 @@ let seeking = false;
 function updateTransport() {
   if (!state.project) return;
   tlFollow();   // timeline.js: keep the playhead inside the zoomed window
-  $("#timeNow").textContent = fmtTime(video.currentTime);
-  $("#timeDur").textContent = fmtTime(video.duration || state.project.meta.duration);
+  $("#timeNow").textContent = fmtTime(tlX(video.currentTime));   // in preview: time in the final cut
+  $("#timeDur").textContent = fmtTime(finalCut.on ? finalCut.out : video.duration || state.project.meta.duration);
   if (!seeking) seek.value = tlPos(video.currentTime) * 1000;
-  $("#btnPlay").textContent = video.paused ? "▶" : "❚❚";
+  $("#btnPlay").classList.toggle("playing", !video.paused);
 }
-seek.oninput = () => { seeking = true; video.currentTime = Math.min(video.duration || Infinity, tl.a + seek.value / 1000 * (tl.b - tl.a)); };
+seek.oninput = () => {
+  seeking = true;
+  video.currentTime = Math.min(video.duration || Infinity, tlT(tl.a + seek.value / 1000 * (tl.b - tl.a)));
+};
 seek.onchange = () => { seeking = false; seek.blur(); };
 $("#btnPlay").onclick = togglePlay;
 video.onclick = togglePlay;
@@ -438,7 +441,8 @@ document.addEventListener("keydown", (e) => {
   // and arrow keys also move a focused seek bar
   if (e.code === "KeyI") { e.preventDefault(); setRangeEnd("a"); return; }
   if (e.code === "KeyO") { e.preventDefault(); setRangeEnd("b"); return; }
-  if (clipVisible() && (e.key === "Delete" || e.key === "Backspace")) {
+  // Delete: a range on the bar is cut / restored from any tab (its tools are on the timeline); selected lines on the cut tab
+  if ((e.key === "Delete" || e.key === "Backspace") && (rangeReady() || clipVisible())) {
     e.preventDefault();
     rangeReady() ? toggleRangeCut() : toggleCutSel();
     return;
@@ -450,9 +454,16 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Equal" || e.code === "NumpadAdd") { e.preventDefault(); tlZoomKey(1 / TL_STEP); return; }
   if (e.code === "Minus" || e.code === "NumpadSubtract") { e.preventDefault(); tlZoomKey(TL_STEP); return; }
   if (e.code === "Digit0" || e.code === "Numpad0") { e.preventDefault(); tlFit(); return; }
+  if (e.code === "KeyP") { e.preventDefault(); finalCutSet(!finalCut.on); return; }   // final-cut preview
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
-  if (e.key === "ArrowLeft") { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - (e.shiftKey ? 0.1 : 1)); }
-  if (e.key === "ArrowRight") { e.preventDefault(); video.currentTime += e.shiftKey ? 0.1 : 1; }
+  // Arrows, Home, End move along the bar's time, so in the final-cut preview they never land on a cut part
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    const d = (e.shiftKey ? 0.1 : 1) * (e.key === "ArrowLeft" ? -1 : 1);
+    video.currentTime = Math.min(video.duration || Infinity, tlT(Math.max(0, tlX(video.currentTime) + d)));
+  }
+  if (e.key === "Home") { e.preventDefault(); video.currentTime = tlT(0); }
+  if (e.key === "End") { e.preventDefault(); video.currentTime = Math.min(video.duration || Infinity, tlT(tlDur())); }
 });
 
 // ---------------------------------------------------------------------------
@@ -794,6 +805,7 @@ function recomputeEdit() {
   }
   if (out.length && dur - out[out.length - 1][1] < MIN_PIECE) out[out.length - 1][1] = dur;
   state.removed = out;
+  finalCutBuild();   // timeline.js: what the final-cut preview shows
 }
 
 /** Clips a vlog project was joined from, with their place in the joined video ([] for other projects) */
@@ -825,9 +837,9 @@ function renderEditViews() {
   const cutLen = state.removed.reduce((n, [a, b]) => n + (b - a), 0);
   const nCut = state.cues.filter(isCueCut).length;
   const nPause = state.pauses.filter((p) => p.on).length;
-  $("#clipSum").innerHTML = cutLen > 0
-    ? tr("clip.sum", { orig: fmtMin(dur), after: fmtMin(dur - cutLen), len: cutLen.toFixed(1), n: nCut, p: nPause })
-    : tr("clip.none");
+  $("#clipSum").innerHTML = cutLen > 0 ? tr("clip.lenSum", { orig: fmtMin(dur), after: fmtMin(dur - cutLen) }) : tr("clip.none");
+  $("#clipSub").textContent = cutLen > 0 ? tr("clip.cutStat", { len: cutLen.toFixed(1), n: nCut, p: nPause })
+    : tr("clip.origLen", { orig: fmtMin(dur) });
   $("#btnRestoreAll").disabled = !(state.edit.cuts.length || state.edit.pause.on);
 
   const P = state.edit.pause;
@@ -871,10 +883,12 @@ function renderClip() {
     $(".empty", box).textContent = tr("transcript.needSubs");
     return;
   }
-  const items = state.cues.map((c, i) => ({ t: c.start, i }));
+  // Final-cut view (timeline.js): only what is left in the cut; cut lines come back on the source view
+  const fin = finalCut.on;
+  const items = state.cues.flatMap((c, i) => (fin && isCueCut(c) ? [] : [{ t: c.start, i }]));
   // A pause marker sits right before the next sentence starts, so a pause spanning a cut sentence shows after that sentence.
   // With pause removal off, state.pauses only holds the seams, so those markers show alone.
-  state.pauses.forEach((p) => items.push({ t: p.b - 1e-4, p }));
+  state.pauses.forEach((p) => { if (!(fin && p.on)) items.push({ t: p.b - 1e-4, p }); });
   items.sort((x, y) => x.t - y.t);
   // Vlog projects: a divider where each joined clip starts
   const clips = vlogClips();
@@ -992,14 +1006,20 @@ function skipRemoved() {
   const t = video.currentTime;
   const pv = state.preview;
   if (pv && t > pv[1] + 3) state.preview = null;
-  const list = $("#skipCuts").checked ? state.removed : [];
-  const r = (state.preview ? [...list, state.preview] : list).find(([a, b]) => t >= a - 0.02 && t < b - 0.03);
+  const list = $("#skipCuts").checked || finalCut.on ? state.removed : [];
+  // Jump 1.5 frames early. The browser has already queued the next frame and still shows it after the jump, so it
+  // must be the last kept one: jumping one frame early flashed the cut's first frame, two frames early sometimes
+  // dropped the last kept one (measured with requestVideoFrameCallback on a frame-numbered video)
+  const f = projFps(), lead = f ? 1.5 / f : 0.05;
+  const r = (state.preview ? [...list, state.preview] : list).find(([a, b]) => t >= a - lead && t < b - 0.03);
   if (r) video.currentTime = Math.min(r[1], video.duration || r[1]);
 }
 
 // The main loop uses requestAnimationFrame (checks every frame); rAF pauses in background tabs, so timeupdate is the fallback
 video.addEventListener("timeupdate", skipRemoved);
 video.addEventListener("pause", () => { state.preview = null; });
+// The play button also follows the video's own events, in case the animation loop is slowed down (a background window)
+for (const ev of ["play", "pause", "ended"]) video.addEventListener(ev, () => $("#btnPlay").classList.toggle("playing", !video.paused));
 
 function fillPauseForm() {
   const P = state.edit.pause;
@@ -1055,8 +1075,7 @@ function setRangeEnd(which) {
   let { a, b } = state.range;
   if (which === "a") { a = t; if (b !== null && b <= a) b = null; }
   else { b = t; if (a !== null && a >= b) a = null; }
-  setRange(a, b);
-  if (!clipVisible()) toast(tr(which === "a" ? "toast.rangeStart" : "toast.rangeEnd", { t: fmtTime(t) }));
+  setRange(a, b);   // shown on the timeline tool bar
 }
 /** Is the selected range already cut in full? (if so, Delete = restore) */
 function rangeIsCut() {
@@ -1068,47 +1087,53 @@ function toggleRangeCut() {
   const { a, b } = state.range;
   if (b - a < (projFps() ? 0.5 / projFps() : 0.04)) return toast(tr("toast.rangeShort"), true);   // one frame is enough
   snapshot();
-  const restore = rangeIsCut();
+  const restore = rangeIsCut(), len = tlX(b) - tlX(a);   // final-cut view: a range over a join only takes out what is shown
   state.edit.cuts = restore ? mergeRanges(subtractRange(state.edit.cuts, a, b)) : mergeRanges([...state.edit.cuts, [a, b]]);
   state.range = { a: null, b: null };
   afterEdit();
   if (!restore) { $("#skipCuts").checked = true; video.currentTime = Math.max(0, a - 0.01); }
-  toast(tr(restore ? "toast.restoredSec" : "toast.cutSec", { s: (b - a).toFixed(1) }));
+  toast(tr(restore ? "toast.restoredSec" : "toast.cutSec", { s: len.toFixed(1) }));
 }
 
 function renderRange() {
   if (!state.project) return;
   const { a, b } = state.range, f = projFps();
   placeRangeMark();   // timeline.js
-  const info = $("#rangeInfo");
-  const ready = rangeReady();
+  // On the timeline tool bar: short text, the whole of it in the tooltip; times in the time of the view
+  const info = $("#rangeInfo"), btn = $("#btnRangeCut");
+  const ready = rangeReady(), cut = ready && rangeIsCut();
   if (ready) {
-    const cut = rangeIsCut();
-    info.innerHTML = tr("range.info", { a: fmtTime(a), b: fmtTime(b), len: (b - a).toFixed(2) }) +
-      (f ? tr("range.frames", { n: Math.round((b - a) * f) }) : "") + tr(cut ? "range.infoCut" : "range.infoUncut");
-    $("#btnRangeCut").textContent = tr(cut ? "clip.rangeRestore" : "clip.rangeCut");
+    const xa = tlX(a), xb = tlX(b);
+    info.textContent = tr("range.short", { len: (xb - xa).toFixed(2) }) + (f ? tr("range.frames", { n: Math.round((xb - xa) * f) }) : "");
+    setTitle(info, tr("range.info", { a: fmtTime(xa), b: fmtTime(xb), len: (xb - xa).toFixed(2) }));
   } else {
-    info.textContent = a !== null ? tr("range.startOnly", { t: fmtTime(a) }) :
-      b !== null ? tr("range.endOnly", { t: fmtTime(b) }) : tr("clip.noRange");
-    $("#btnRangeCut").textContent = tr("clip.rangeCut");
+    info.textContent = a !== null ? tr("range.startShort", { t: fmtTime(tlX(a)) }) :
+      b !== null ? tr("range.endShort", { t: fmtTime(tlX(b)) }) : tr("clip.noRange");
+    setTitle(info, a !== null ? tr("range.startOnly", { t: fmtTime(tlX(a)) }) : b !== null ? tr("range.endOnly", { t: fmtTime(tlX(b)) }) : "");
   }
-  $("#btnRangeCut").disabled = !ready;
+  info.classList.toggle("is-cut", cut);
+  btn.classList.toggle("restore", cut);   // red scissors to cut, blue arrow to restore
+  $("use", btn).setAttribute("href", cut ? "#i-restore" : "#i-cut");
+  setTitle(btn, tr(cut ? "clip.rangeRestoreTitle" : "clip.rangeCutTitle"));
+  btn.disabled = !ready;
   $("#btnRangePlay").disabled = !ready;
-  $$(".seg").forEach((el) => el.classList.toggle("sel", ready &&
+  $$("#segList .seg").forEach((el) => el.classList.toggle("sel", ready &&
     Math.abs(+el.dataset.a - a) < 1e-3 && Math.abs(+el.dataset.b - b) < 1e-3));
 }
 
 /** The cut list (text cuts + time cuts; pause removal is managed by the markers in the transcript) */
 function renderSegs() {
   const segs = state.cutsMerged;
-  $("#segBox").classList.toggle("hidden", !segs.length);
-  $("#segSum").textContent = tr("clip.segsN", { n: segs.length });
+  $("#segCount").textContent = segs.length;
+  $("#segCount").classList.toggle("hidden", !segs.length);
+  $("#segEmpty").classList.toggle("hidden", !!segs.length);
   const list = $("#segList");
   list.replaceChildren(...segs.map(([a, b]) => {
     const row = document.createElement("div");
     row.className = "seg";
     row.dataset.a = a; row.dataset.b = b;
-    row.innerHTML = `<span>${fmtTime(a)} → ${fmtTime(b)}</span><span class="len">${tr("seg.len", { s: (b - a).toFixed(1) })}</span><button class="btn ghost">${tr("seg.restore")}</button>`;
+    row.innerHTML = `<span>${fmtTime(a)} → ${fmtTime(b)}</span><span class="len">${tr("seg.len", { s: (b - a).toFixed(1) })}</span>` +
+      `<button class="btn ghost small icon" title="${tr("seg.restore")}"><svg class="ic"><use href="#i-restore"/></svg></button>`;
     row.onclick = () => { setRange(a, b); video.currentTime = a; };
     row.querySelector("button").onclick = (e) => {
       e.stopPropagation();
@@ -1151,15 +1176,15 @@ function renderSegs() {
       document.removeEventListener("mousemove", move);
       document.removeEventListener("mouseup", up);
       if (moved) {
-        if (edge) afterEdit();
-        else if (!clipVisible()) $('.tab[data-tab="clip"]').click();
+        if (edge) afterEdit();   // a new range shows on the timeline tool bar, whatever tab is open
         return;
       }
-      const seg = state.cutsMerged.find(([a, b]) => start >= a && start <= b);
-      if (seg) { setRange(seg[0], seg[1]); video.currentTime = seg[0]; if (!clipVisible()) $('.tab[data-tab="clip"]').click(); }
+      // Final-cut view: no cut part is shown, so a click only moves the playhead
+      const seg = !finalCut.on && state.cutsMerged.find(([a, b]) => start >= a && start <= b);
+      if (seg) { setRange(seg[0], seg[1]); video.currentTime = seg[0]; }
       else {
         video.currentTime = start;
-        if (state.removed.some(([a, b]) => start >= a && start <= b)) toast(tr("toast.pauseCutHere"));
+        if (!finalCut.on && state.removed.some(([a, b]) => start >= a && start <= b)) toast(tr("toast.pauseCutHere"));
       }
     };
     document.addEventListener("mousemove", move);
@@ -1167,12 +1192,69 @@ function renderSegs() {
   });
 })();
 
-// Notes are collapsed by default: hover the i for a tooltip, click to expand / collapse
-$$(".tip").forEach((b) => {
-  const note = $("#" + b.dataset.note);
-  b.title = note.textContent + "\n" + tr("tip.expand");
-  b.onclick = () => b.classList.toggle("on", !note.classList.toggle("hidden"));
+// ---------------------------------------------------------------------------
+// Hover help. A small ? shows the note next to it (kept hidden in the page); anything with a title gets the same quick,
+// styled tooltip instead of the browser's slow one. While the mouse is on it the title is parked in data-tip, so the
+// browser does not show its own as well.
+// ---------------------------------------------------------------------------
+const tipPop = document.createElement("div");
+tipPop.className = "tip-pop hidden";
+document.body.appendChild(tipPop);
+let tipFor = null, tipTimer = 0;
+function showTip(el) {
+  if (!el.isConnected) return;
+  const note = el.classList.contains("tip") && el.dataset.note && $("#" + el.dataset.note);
+  if (note) tipPop.innerHTML = note.innerHTML;
+  else tipPop.textContent = el.dataset.tip || "";
+  if (!tipPop.textContent.trim()) return;
+  tipPop.classList.remove("hidden");
+  // Below the element, or above it when there is no room; kept inside the window
+  const r = el.getBoundingClientRect(), w = tipPop.offsetWidth, h = tipPop.offsetHeight;
+  const top = r.bottom + 6 + h > innerHeight - 6 ? Math.max(6, r.top - h - 6) : r.bottom + 6;
+  tipPop.style.top = top + "px";
+  tipPop.style.left = Math.min(innerWidth - w - 6, Math.max(6, r.left + r.width / 2 - w / 2)) + "px";
+}
+function hideTip() {
+  clearTimeout(tipTimer);
+  tipPop.classList.add("hidden");
+  if (tipFor) {
+    if (!tipFor.hasAttribute("title") && tipFor.dataset.tip) tipFor.title = tipFor.dataset.tip;
+    delete tipFor.dataset.tip;
+  }
+  tipFor = null;
+}
+/** Change a tooltip, also while it is showing */
+function setTitle(el, text) {
+  if (el !== tipFor) { el.title = text; return; }
+  el.dataset.tip = text;
+  if (!tipPop.classList.contains("hidden")) showTip(el);
+}
+document.addEventListener("mouseover", (e) => {
+  const el = e.target.closest && e.target.closest(".tip[data-note], [title]");
+  if (el === tipFor) return;
+  hideTip();
+  if (!el) return;
+  tipFor = el;
+  if (el.hasAttribute("title")) { el.dataset.tip = el.title; el.removeAttribute("title"); }
+  tipTimer = setTimeout(() => showTip(el), el.classList.contains("tip") ? 0 : 350);
 });
+document.addEventListener("mousedown", hideTip, true);   // clicking or dragging: it would only be in the way
+window.addEventListener("scroll", hideTip, true);
+$$(".tip").forEach((b) => { b.onclick = (e) => { e.preventDefault(); showTip(b); }; });   // touch screens
+
+// Cut tab tools: one open at a time (AI suggestions / pause removal / cut list). Clicking the open one, or the arrow,
+// folds them away so the transcript gets the room; remembered for next time.
+function setClipTool(name) {
+  $$("#clipTools [data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === name));
+  $$("#toolBody .tool").forEach((sec) => sec.classList.toggle("hidden", sec.dataset.tool !== name));
+  $("#toolBody").classList.toggle("hidden", !name);
+  $("#clipTools").classList.toggle("folded", !name);
+  localStorage.setItem("clipTool", name);
+  if (name) localStorage.setItem("clipToolLast", name);
+}
+$$("#clipTools [data-tool]").forEach((b) => { b.onclick = () => setClipTool(b.classList.contains("on") ? "" : b.dataset.tool); });
+$("#btnToolFold").onclick = () => setClipTool($("#clipTools").classList.contains("folded") ? localStorage.getItem("clipToolLast") || "ai" : "");
+setClipTool(localStorage.getItem("clipTool") ?? "ai");
 $("#btnIn").onclick = () => setRangeEnd("a");
 $("#btnOut").onclick = () => setRangeEnd("b");
 $("#btnRangeCut").onclick = toggleRangeCut;
@@ -1398,6 +1480,10 @@ window.addEventListener("beforeunload", () => {
 // Startup
 // ---------------------------------------------------------------------------
 (async function init() {
+  // Wait until the scripts after this one (timeline.js, library.js, ...) have run too. Each may first ask the server
+  // whether it changed (Cache-Control: no-cache), so the fetch below could otherwise finish before them, and opening
+  // the project in the address failed on a missing function
+  if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true }));
   await refreshModel();
   const poll = setInterval(async () => {
     const m = await refreshModel();

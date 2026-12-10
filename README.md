@@ -73,12 +73,13 @@ On first start the recognition model is downloaded automatically (about 2 GB, st
 1. **Import**: on the home page choose **Subtitle editing**, then drag a video onto the page or click to pick a file.
 2. **Generate subtitles**: on the **Subtitles** tab click **Generate subtitles**. It's fast: a one-minute video usually takes a few seconds.
 3. **Proofread**: fix typos directly in the list on the right. Click a line to jump to it. The tools at the end of each line set start / end time, split, merge, insert and delete.
-4. **Cut** (optional, for rough cuts), on the **Cut** tab:
-   - **By text**: click the sentences you don't want in the transcript (Shift for a range, Ctrl for several) and press `Delete`. Press it again to restore.
-   - **By time**: press `I` where the cut should start and `O` where it should end, then `Delete`. You can also drag on the thin strip under the seek bar. Click **Preview** to hear whether the result flows.
+4. **Cut** (optional, for rough cuts). The tool bar above the seek bar holds the range tools, playback and the view switch; the **Cut** tab holds the transcript and three tools (AI suggestions, pause removal, the list of cut pieces), one open at a time. Hover over any button to see what it does; the small `?` icons explain each tool.
+   - **By text**: on the **Cut** tab, click the sentences you don't want in the transcript (Shift for a range, Ctrl for several) and press `Delete`. Press it again to restore.
+   - **By time**: press `I` where the cut should start and `O` where it should end, then `Delete` (or use the bracket and scissors buttons on the tool bar). You can also drag on the thin strip under the seek bar. The headphones button plays across the cut so you can hear whether it flows.
    - **Remove pauses**: cut the silence between phrases in one click, with settings for how long a pause must be and how much breathing room to keep. Gaps longer than 3 seconds are treated as B-roll and kept by default.
-   - Red marks under the seek bar show what's cut; playback skips them. Each piece in the cut list can be restored on its own, and **Restore all** goes back to the original.
-5. **Style**: on the **Style** tab, adjust font, size, color, outline, background box and position, with a live preview. **Exact preview** shows the frame exactly as the export will render it. Save a style as a preset to reuse it.
+   - Red marks under the seek bar show what's cut; playback skips them. Each piece in the cut list can be restored on its own, and the restore-all button next to the totals goes back to the original.
+   - **Source / Final cut** (on the tool bar, or `P`): the final-cut view shows the video as it will be exported. The seek bar, ruler and clock use the exported length, cut parts are joined up, and you can keep cutting. To bring back a cut line, switch to Source and restore it.
+5. **Style**: on the **Style** tab, adjust font, size, color, outline, background box and position, with a live preview. **Exact preview** (the picture button at the right end of the tool bar) shows the frame exactly as the export will render it. Save a style as a preset to reuse it.
 6. **Export**, on the **Export** tab:
    - **Download SRT**: just the subtitle file. If you made cuts, its timing matches the cut video.
    - **Export video**: check “Burn subtitles into the video” for a finished video; uncheck it to export only the rough cut.
@@ -94,8 +95,11 @@ All changes are saved automatically; `Ctrl+Z` undoes.
 |---|---|
 | Space | Play / pause |
 | ← / → | Back / forward 1 s (hold Shift for 0.1 s) |
+| , / . | Previous / next frame |
+| + / - / 0 | Zoom the timeline in / out / show all |
 | I / O | Set the start / end of the cut range |
-| Delete | Cut / restore the selected sentences or range (on the cut tab) |
+| Delete | Cut / restore the selected range (any tab), or the selected sentences (on the Cut tab) |
+| P | Switch between the source and final-cut views |
 | Esc | Clear selection |
 | Ctrl+Z | Undo |
 
@@ -308,12 +312,13 @@ py -m venv .venv
 1. **导入**：在首页选 **字幕剪辑**，把视频拖进页面，或者点击选择文件。
 2. **生成字幕**：在“字幕”页点 **生成字幕**。识别很快，1 分钟的视频通常几秒钟就好。
 3. **校对**：在右侧列表里直接改错字。点一行，画面会跳到对应位置。每行末尾的工具可以设置开始 / 结束时间、拆分、合并、插入、删除。
-4. **剪辑**（可选，粗剪用）：
-   - **按文字剪**：在文稿里点选没用的句子（Shift 连选、Ctrl 多选），按 `Delete` 剪掉，再按一次恢复。
-   - **按时间剪**：播放到要剪的开头按 `I`，到结尾按 `O`，再按 `Delete`。也可以在进度条下方的细条上按住拖动选一段。点 **试听** 可以先听剪完后接得顺不顺。
+4. **剪辑**（可选，粗剪用）：进度条上方的工具栏放着选区工具、播放和视图切换；“剪辑”页放文稿和三个工具（AI 建议、去停顿、剪掉的片段），一次只开一个。鼠标停在按钮上会显示它的作用，小 `?` 图标里是每个工具的说明。
+   - **按文字剪**：在“剪辑”页的文稿里点选没用的句子（Shift 连选、Ctrl 多选），按 `Delete` 剪掉，再按一次恢复。
+   - **按时间剪**：播放到要剪的开头按 `I`，到结尾按 `O`，再按 `Delete`（也可以点工具栏上的括号和剪刀按钮）。也可以在进度条下方的细条上按住拖动选一段。耳机按钮可以先听剪完后接得顺不顺。
    - **去停顿**：一键剪掉说话之间的空白，可以设置多长的停顿才剪、保留多少留白。超过 3 秒的空白默认当作空镜保留。
-   - 进度条下方的红条就是剪掉的部分，播放时会自动跳过。“剪掉的片段”列表里每段都能单独恢复，**全部恢复** 一键回到原样。
-5. **样式**：调整字体、字号、颜色、描边、底框和位置，画面上实时看到效果。点 **精确预览** 可以看导出时真实渲染出来的画面。调好的样式可以存为预设。
+   - 进度条下方的红条就是剪掉的部分，播放时会自动跳过。“剪掉的片段”列表里每段都能单独恢复，总时长旁边的“全部恢复”按钮一键回到原样。
+   - **原片 / 成片**（工具栏上，或按 `P`）：成片视图显示导出后的样子，进度条、刻度和时间都是导出后的长度，剪掉的部分自动接上，还可以接着剪。想加回剪掉的句子，切回原片恢复它。
+5. **样式**：调整字体、字号、颜色、描边、底框和位置，画面上实时看到效果。点 **精确预览**（工具栏最右边的图片按钮）可以看导出时真实渲染出来的画面。调好的样式可以存为预设。
 6. **导出**：
    - **下载 SRT**：只要字幕文件。有剪辑时，字幕时间会对齐剪辑后的视频。
    - **导出视频**：勾选“把字幕烧录进画面”得到带字幕的成片；不勾选就只导出粗剪后的视频。
@@ -329,8 +334,11 @@ py -m venv .venv
 |---|---|
 | 空格 | 播放 / 暂停 |
 | ← / → | 后退 / 前进 1 秒（按住 Shift 是 0.1 秒） |
+| , / . | 上一帧 / 下一帧 |
+| + / - / 0 | 放大 / 缩小时间轴 / 显示整条 |
 | I / O | 设置剪辑选区的开头 / 结尾 |
-| Delete | 剪掉 / 恢复选中的句子或选区（在“剪辑”页） |
+| Delete | 剪掉 / 恢复选中的选区（任何页）或句子（在“剪辑”页） |
+| P | 切换原片 / 成片视图 |
 | Esc | 取消选择 |
 | Ctrl+Z | 撤销 |
 
