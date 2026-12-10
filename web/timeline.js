@@ -27,16 +27,18 @@ function tlReset() {
 }
 function tlZoomed() { return tl.b - tl.a < tlDur() - 1e-6; }
 /** Source seconds -> the bar's time axis (in preview: time in the final cut; a cut part sits where it was cut out) */
-function tlX(t) {
-  if (!finalCut.on) return t;
+function tlX(t) { return finalCut.on ? outX(t) : t; }
+/** The bar's time axis -> source seconds (in preview never inside a cut) */
+function tlT(x) { return finalCut.on ? outT(x) : x; }
+/** Source seconds -> seconds in the cut video, whatever the view (voice-overs lie on this timeline, audio.js) */
+function outX(t) {
   const K = finalCut.keep;
   let lo = 0, hi = K.length - 1, k = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (K[m][0] <= t) { k = m; lo = m + 1; } else hi = m - 1; }
   return k < 0 ? 0 : K[k][2] + Math.min(t, K[k][1]) - K[k][0];
 }
-/** The bar's time axis -> source seconds (in preview never inside a cut) */
-function tlT(x) {
-  if (!finalCut.on) return x;
+/** Seconds in the cut video -> source seconds (never inside a cut) */
+function outT(x) {
   const K = finalCut.keep;
   if (!K.length) return 0;
   let lo = 0, hi = K.length - 1, k = 0;
@@ -199,6 +201,7 @@ function renderBarMarks() {
   renderSeams();   // app.js
   renderRuler();
   renderZoomUi();
+  renderLanes();   // audio.js: the sound lanes under the bar
 }
 /** The selected range (blue); a side cut off by the window edge is drawn open */
 function placeRangeMark() {

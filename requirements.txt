@@ -4,6 +4,7 @@ torchaudio
 funasr
 modelscope
 jieba
+numpy
 fastapi
 uvicorn
 scenedetect

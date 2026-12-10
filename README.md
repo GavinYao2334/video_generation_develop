@@ -73,12 +73,13 @@ On first start the recognition model is downloaded automatically (about 2 GB, st
 1. **Import**: on the home page choose **Subtitle editing**, then drag a video onto the page or click to pick a file.
 2. **Generate subtitles**: on the **Subtitles** tab click **Generate subtitles**. It's fast: a one-minute video usually takes a few seconds.
 3. **Proofread**: fix typos directly in the list on the right. Click a line to jump to it. The tools at the end of each line set start / end time, split, merge, insert and delete.
-4. **Cut** (optional, for rough cuts). The tool bar above the seek bar holds the range tools, playback and the view switch; the **Cut** tab holds the transcript and three tools (AI suggestions, pause removal, the list of cut pieces), one open at a time. Hover over any button to see what it does; the small `?` icons explain each tool.
+4. **Cut** (optional, for rough cuts). The tool bar above the seek bar holds the range tools, playback and the view switch; the **Cut** tab holds the transcript and four tools (AI suggestions, pause removal, the list of cut pieces, recording), one open at a time. Drag the line between the tools and the transcript to give either one more room; drag it to the top, or double-click it, to fold the tools so the transcript fills the panel. Hover over any button to see what it does; the small `?` icons explain each tool.
    - **By text**: on the **Cut** tab, click the sentences you don't want in the transcript (Shift for a range, Ctrl for several) and press `Delete`. Press it again to restore.
    - **By time**: press `I` where the cut should start and `O` where it should end, then `Delete` (or use the bracket and scissors buttons on the tool bar). You can also drag on the thin strip under the seek bar. The headphones button plays across the cut so you can hear whether it flows.
    - **Remove pauses**: cut the silence between phrases in one click, with settings for how long a pause must be and how much breathing room to keep. Gaps longer than 3 seconds are treated as B-roll and kept by default.
    - Red marks under the seek bar show what's cut; playback skips them. Each piece in the cut list can be restored on its own, and the restore-all button next to the totals goes back to the original.
    - **Source / Final cut** (on the tool bar, or `P`): the final-cut view shows the video as it will be exported. The seek bar, ruler and clock use the exported length, cut parts are joined up, and you can keep cutting. To bring back a cut line, switch to Source and restore it.
+   - **Re-record a line or add a voice-over** (optional): see below.
 5. **Style**: on the **Style** tab, adjust font, size, color, outline, background box and position, with a live preview. **Exact preview** (the picture button at the right end of the tool bar) shows the frame exactly as the export will render it. Save a style as a preset to reuse it.
 6. **Export**, on the **Export** tab:
    - **Download SRT**: just the subtitle file. If you made cuts, its timing matches the cut video.
@@ -86,6 +87,15 @@ On first start the recognition model is downloaded automatically (about 2 GB, st
    - **Fast** mode uses Intel integrated-graphics hardware encoding and falls back to the CPU if there's none. **High quality** always encodes on the CPU: slower, but better quality.
 
 All changes are saved automatically; `Ctrl+Z` undoes.
+
+#### Re-recording a line and voice-over
+
+Under the seek bar there are sound lanes. **Original** shows the video's own sound as a waveform; the **Voice-over** lane appears once you've recorded one. Right-click a lane (or the seek bar) for the actions, or use the **Record** tool on the **Cut** tab. You need a microphone; headphones keep the speakers out of the recording.
+
+- **Re-record a line**: select the line in the transcript (or a range on the seek bar) and press `R`. The 2 seconds before it play first; when the line comes, the original goes quiet and you say it again along with the picture. It stops by itself shortly after the line, or press Space. The new take replaces the line's sound and is matched to the original, all on your computer with no AI service or cost: the same tone (EQ measured against the original line), the same loudness, the original's room sound laid under it (taken from its pauses), and the speech placed where the original speech started. If it's a little longer than the line it borrows the following pause or is sped up a little at the same pitch. With **Update the subtitle** on, the take is recognized and its words go into the line. Lips can't follow the new words, so this works best when the face isn't in shot or the change is small.
+- **Voice-over**: switch the Record tool to **Voice-over** and press `R` where it should start. After a 3-second countdown it records while the video plays; press Space to stop. A voice-over keeps your own voice (only noise reduction and a matching level), and the original under it can be **kept**, **lowered** (about −12 dB) or **muted**. It's laid on the final cut, so cutting around it doesn't chop it up.
+- **Muting the original**: select a range on the seek bar, right-click, and choose to mute or lower the original there.
+- Every recording is listed in the Record tool with its volume, a play button and delete. Click one on a lane to select it: `Delete` removes it, `R` records it again. Recordings are mixed in when you export, and `Ctrl+Z` undoes them like any cut.
 
 **Finishing in CapCut?** Export with “Burn subtitles into the video” unchecked to get `name_cut.mp4` (`name_粗剪.mp4` when the interface is in Chinese), download the SRT, and import both into CapCut.
 
@@ -98,9 +108,10 @@ All changes are saved automatically; `Ctrl+Z` undoes.
 | , / . | Previous / next frame |
 | + / - / 0 | Zoom the timeline in / out / show all |
 | I / O | Set the start / end of the cut range |
-| Delete | Cut / restore the selected range (any tab), or the selected sentences (on the Cut tab) |
+| Delete | Delete the selected recording; otherwise cut / restore the selected range (any tab), or the selected sentences (on the Cut tab) |
 | P | Switch between the source and final-cut views |
-| Esc | Clear selection |
+| R | Start / stop recording (re-record a line or voice-over, whichever the Record tool is set to) |
+| Esc | Clear selection; while recording, throw the take away |
 | Ctrl+Z | Undo |
 
 ### Footage library (Footage to video)
@@ -227,11 +238,14 @@ New features sometimes need new packages. In the program folder run `.\.venv\Scr
 **Some phone videos (HEVC / 10-bit) take a moment after import**
 Browsers can't play that format, so the app makes a preview copy. Export still uses the original video, so quality isn't affected.
 
+**Recording says there's no microphone permission**
+Click the icon at the left of the address bar, allow the microphone for this page, and try again. Use Chrome or Edge.
+
 ### Files
 
 ```
 app.py                 Web backend entry point (FastAPI); only wires things together
-studio/                Backend modules: project storage, recognition, cutting/export, footage library, shot understanding, style templates, edit plans, rendering, model calls, FFmpeg helpers, background jobs, config, web API
+studio/                Backend modules: project storage, recognition, cutting/export, re-recorded lines and voice-over, footage library, shot understanding, style templates, edit plans, rendering, model calls, FFmpeg helpers, background jobs, config, web API
 subtitle.py            Recognition, line breaking, SRT/ASS generation, burning (also usable on its own from the command line)
 web/                   Web front end
 启动字幕工作台.bat      Double-click to start
@@ -312,12 +326,13 @@ py -m venv .venv
 1. **导入**：在首页选 **字幕剪辑**，把视频拖进页面，或者点击选择文件。
 2. **生成字幕**：在“字幕”页点 **生成字幕**。识别很快，1 分钟的视频通常几秒钟就好。
 3. **校对**：在右侧列表里直接改错字。点一行，画面会跳到对应位置。每行末尾的工具可以设置开始 / 结束时间、拆分、合并、插入、删除。
-4. **剪辑**（可选，粗剪用）：进度条上方的工具栏放着选区工具、播放和视图切换；“剪辑”页放文稿和三个工具（AI 建议、去停顿、剪掉的片段），一次只开一个。鼠标停在按钮上会显示它的作用，小 `?` 图标里是每个工具的说明。
+4. **剪辑**（可选，粗剪用）：进度条上方的工具栏放着选区工具、播放和视图切换；“剪辑”页放文稿和四个工具（AI 建议、去停顿、剪掉的片段、录音），一次只开一个。工具和文稿之间的分隔线可以上下拖，给哪边多留点地方都行；拖到最上面或双击它，工具区收起，文稿占满。鼠标停在按钮上会显示它的作用，小 `?` 图标里是每个工具的说明。
    - **按文字剪**：在“剪辑”页的文稿里点选没用的句子（Shift 连选、Ctrl 多选），按 `Delete` 剪掉，再按一次恢复。
    - **按时间剪**：播放到要剪的开头按 `I`，到结尾按 `O`，再按 `Delete`（也可以点工具栏上的括号和剪刀按钮）。也可以在进度条下方的细条上按住拖动选一段。耳机按钮可以先听剪完后接得顺不顺。
    - **去停顿**：一键剪掉说话之间的空白，可以设置多长的停顿才剪、保留多少留白。超过 3 秒的空白默认当作空镜保留。
    - 进度条下方的红条就是剪掉的部分，播放时会自动跳过。“剪掉的片段”列表里每段都能单独恢复，总时长旁边的“全部恢复”按钮一键回到原样。
    - **原片 / 成片**（工具栏上，或按 `P`）：成片视图显示导出后的样子，进度条、刻度和时间都是导出后的长度，剪掉的部分自动接上，还可以接着剪。想加回剪掉的句子，切回原片恢复它。
+   - **重录一句、加旁白**（可选）：见下面。
 5. **样式**：调整字体、字号、颜色、描边、底框和位置，画面上实时看到效果。点 **精确预览**（工具栏最右边的图片按钮）可以看导出时真实渲染出来的画面。调好的样式可以存为预设。
 6. **导出**：
    - **下载 SRT**：只要字幕文件。有剪辑时，字幕时间会对齐剪辑后的视频。
@@ -325,6 +340,15 @@ py -m venv .venv
    - **快速** 模式用英特尔核显硬件编码，速度很快；电脑没有英特尔核显时会自动改用 CPU 编码。**高画质** 模式始终用 CPU 编码，更慢，但画质更好。
 
 所有修改都会自动保存，`Ctrl+Z` 可以撤销。
+
+#### 重录一句和旁白
+
+进度条下面是音轨：**原声** 轨显示视频本来声音的波形；录过旁白后会多出一条 **旁白** 轨。在音轨（或进度条）上点右键能找到相关操作，也可以用“剪辑”页的 **录音** 工具。需要麦克风；建议戴耳机录，免得音箱的声音被录进去。
+
+- **重录一句**：在文稿里选中那一句（或在进度条上选一段），按 `R`。先放这一句前面 2 秒的原声，到这一句时原声静音，你跟着画面重新说一遍；说完过一会儿会自动停，也可以按空格停。新录音会替换这一句的声音，并在本机自动调成和原片一样（不用 AI 服务，不花钱）：音色一样（和原片同一句比对着做均衡），音量一样，铺上原片的环境声（从原片的停顿里采），说话的开头对齐原句的开头。比原句稍长时会借用后面的停顿，或者稍微加快（音调不变）。勾选 **按新录音改字幕** 时，会识别新录音，把文字填进这一句字幕。嘴型没法跟着变，所以适合脸不在画面里、或者改动不大的句子。
+- **旁白**：把录音工具切到 **旁白**，在要开始的位置按 `R`，倒数 3 秒后边放边录，按空格停止。旁白保持你自己的声音（只做降噪和音量统一），旁白下面的原声可以 **保留**、**压低**（约 -12 dB）或 **静音**。旁白放在成片的时间轴上，前后再剪也不会把它剪断。
+- **原声静音**：在进度条上选一段，点右键，选择把这段原声静音或压低。
+- 录音工具里列出所有录音，可以调音量、试听、删除。在音轨上点一段录音选中它：按 `Delete` 删除，按 `R` 重新录。导出时会把录音混进视频；`Ctrl+Z` 和剪辑一样可以撤销。
 
 **想在剪映里精剪？** 导出时取消勾选“把字幕烧录进画面”，得到 `视频名_粗剪.mp4`（英文界面下是 `视频名_cut.mp4`）；再下载 SRT，把两个文件一起导入剪映。
 
@@ -337,9 +361,10 @@ py -m venv .venv
 | , / . | 上一帧 / 下一帧 |
 | + / - / 0 | 放大 / 缩小时间轴 / 显示整条 |
 | I / O | 设置剪辑选区的开头 / 结尾 |
-| Delete | 剪掉 / 恢复选中的选区（任何页）或句子（在“剪辑”页） |
+| Delete | 删除选中的录音；没选录音时剪掉 / 恢复选中的选区（任何页）或句子（在“剪辑”页） |
 | P | 切换原片 / 成片视图 |
-| Esc | 取消选择 |
+| R | 开始 / 停止录音（重录一句或旁白，看录音工具选的是哪个） |
+| Esc | 取消选择；录音时放弃这次录音 |
 | Ctrl+Z | 撤销 |
 
 ### 素材库（素材成片）
@@ -466,11 +491,14 @@ py -m venv .venv
 **有些手机拍的视频（HEVC / 10bit）导入后要等一会儿**
 浏览器播放不了这种格式，程序会自动转一份预览用的副本。导出时仍然使用原视频，画质不受影响。
 
+**录音时提示没有麦克风权限**
+点地址栏左边的图标，允许这个网页使用麦克风，再试一次。请用 Chrome 或 Edge。
+
 ### 文件说明
 
 ```
 app.py                 网页后端入口（FastAPI），只负责组装
-studio/                后端各模块：项目存储、识别、剪辑导出、素材库、镜头理解、风格模板、编排成片、生成成片、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
+studio/                后端各模块：项目存储、识别、剪辑导出、重录和旁白、素材库、镜头理解、风格模板、编排成片、生成成片、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
 subtitle.py            识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
 web/                   网页前端
 启动字幕工作台.bat      双击启动

@@ -79,6 +79,7 @@ const state = {
   preview: null,     // range skipped temporarily while previewing (not actually cut yet)
   review: null,      // edit suggestions saved in the project (review.js); edit.ignored lists the ignored ones
   fixes: null,       // proofreading suggestions saved in the project (proofread.js)
+  audio: null,       // {takes, mutes}: re-recorded lines, voice-over, muted ranges (audio.js), saved in project.json
 };
 const PAUSE_DEFAULT = { on: false, min: 0.6, keep: 0.3, max: 3, override: {} };
 const video = $("#video");
@@ -187,6 +188,7 @@ async function openProject(pid, pendingJob = null) {
   state.review = p.review || null;
   state.fixes = p.fixes || null;
   state.edit.pause.override = { ...(state.edit.pause.override || {}) };
+  state.audio = { takes: (p.audio && p.audio.takes) || [], mutes: (p.audio && p.audio.mutes) || [] };
   state.sel = new Set();
   state.range = { a: null, b: null };
   state.preview = null;
@@ -200,6 +202,7 @@ async function openProject(pid, pendingJob = null) {
   renderCues();
   reviewOpened(p);   // review.js
   proofreadOpened(p);   // proofread.js
+  audioOpened(p);   // audio.js: waveform, recordings
   $("#expDone").classList.toggle("hidden", !p.last_export);
   $("#expJob").classList.add("hidden");
   // Links can't send headers, so the language goes in the query string (it picks the file name suffix)
@@ -397,6 +400,7 @@ function renderOverlay() {
 // Refresh the overlay on every frame during playback
 function loop() {
   skipRemoved();
+  audioTick();   // audio.js: the original's level, the recordings in step with the video
   renderOverlay();
   updateTransport();
   requestAnimationFrame(loop);
@@ -414,6 +418,7 @@ function updateTransport() {
   $("#timeDur").textContent = fmtTime(finalCut.on ? finalCut.out : video.duration || state.project.meta.duration);
   if (!seeking) seek.value = tlPos(video.currentTime) * 1000;
   $("#btnPlay").classList.toggle("playing", !video.paused);
+  placeLaneHead();   // audio.js
 }
 seek.oninput = () => {
   seeking = true;
@@ -434,6 +439,7 @@ document.addEventListener("keydown", (e) => {
   const ae = document.activeElement;
   const typing = ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable ||
     (ae.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(ae.type));
+  if (recKey(e)) return;   // audio.js: while recording, Space / R stop and Esc throws it away
   if ((e.ctrlKey || e.metaKey) && e.key === "z" && !typing) { e.preventDefault(); undo(); return; }
   if (typing) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -441,7 +447,10 @@ document.addEventListener("keydown", (e) => {
   // and arrow keys also move a focused seek bar
   if (e.code === "KeyI") { e.preventDefault(); setRangeEnd("a"); return; }
   if (e.code === "KeyO") { e.preventDefault(); setRangeEnd("b"); return; }
-  // Delete: a range on the bar is cut / restored from any tab (its tools are on the timeline); selected lines on the cut tab
+  if (e.code === "KeyR") { e.preventDefault(); startRec(); return; }   // audio.js: record (re-record a line / voice-over)
+  // Delete: a recording selected on a sound lane; a range on the bar is cut / restored from any tab (its tools are on
+  // the timeline); selected lines on the cut tab
+  if ((e.key === "Delete" || e.key === "Backspace") && AUD.sel) { e.preventDefault(); deleteTake(AUD.sel); return; }
   if ((e.key === "Delete" || e.key === "Backspace") && (rangeReady() || clipVisible())) {
     e.preventDefault();
     rangeReady() ? toggleRangeCut() : toggleCutSel();
@@ -470,8 +479,8 @@ document.addEventListener("keydown", (e) => {
 // Subtitle list editing
 // ---------------------------------------------------------------------------
 function snapshot() {
-  // Record subtitles and cuts together so Ctrl+Z undoes both
-  state.history.push(JSON.stringify({ cues: state.cues, edit: state.edit }));
+  // Record subtitles, cuts and recordings together so Ctrl+Z undoes them all
+  state.history.push(JSON.stringify({ cues: state.cues, edit: state.edit, audio: state.audio }));
   if (state.history.length > 100) state.history.shift();
 }
 function undo() {
@@ -480,13 +489,15 @@ function undo() {
   const s = JSON.parse(prev);
   state.cues = s.cues;
   state.edit = s.edit;
+  if (s.audio) state.audio = s.audio;
   fillPauseForm();
   renderCues();
+  audioChanged();   // audio.js
   scheduleSave();
 }
 function savePayload() {
   return { cues: state.cues, style: state.style,
-           edit: { ...state.edit, removed: state.removed } };
+           edit: { ...state.edit, removed: state.removed }, audio: state.audio };
 }
 
 function scheduleSave() {
@@ -753,8 +764,9 @@ function runRange(first, last) {
 function computePauses(all = state.edit.pause.on) {
   const P = state.edit.pause, dur = state.project.meta.duration, cuts = state.cutsMerged;
   if (!state.words.length) return [];
+  const words = speechWords();   // audio.js: a re-recorded line counts its new speech, not the old words
   const isKept = ([s, e]) => overlapLen(cuts, s, e) < (e - s) * 0.5;
-  const kept = state.words.filter(isKept), gone = state.words.filter((w) => !isKept(w));
+  const kept = words.filter(isKept), gone = words.filter((w) => !isKept(w));
   const lead = P.keep * 0.4, tail = P.keep * 0.6;   // breathing room: 40% before speech, 60% after (word tails get clipped more easily)
   const res = [];
   let prev = 0, g = 0;
@@ -782,7 +794,9 @@ function computePauses(all = state.edit.pause.on) {
         const key = prev.toFixed(2);
         const auto = !(P.max > 0 && elen > P.max);    // very long gaps are probably B-roll, kept by default
         const ov = P.override[key];
-        res.push({ key, a: prev, b: next, len: elen, range, broll: !auto, seam: !!first, on: ov !== undefined ? ov : auto });
+        // A pause under a voice-over stays too: the picture there goes with what is said (audio.js)
+        res.push({ key, a: prev, b: next, len: elen, range, broll: !auto, seam: !!first,
+                   on: ov !== undefined ? ov : auto && !underVoice(range) });
       }
     }
     if (!isLast) prev = Math.max(prev, kept[i][1]);
@@ -856,9 +870,9 @@ function renderEditViews() {
   }
 
   // Hint on the export tab
-  const note = $("#expCutNote");
-  note.classList.toggle("hidden", !cutLen);
-  if (cutLen) note.textContent = tr("export.cutNote", { len: cutLen.toFixed(1), after: fmtMin(dur - cutLen) });
+  const note = $("#expCutNote"), an = audioExportNote();   // audio.js: recordings mixed in
+  note.classList.toggle("hidden", !cutLen && !an);
+  note.textContent = (cutLen ? tr("export.cutNote", { len: cutLen.toFixed(1), after: fmtMin(dur - cutLen) }) + " " : "") + an;
   $("#srtNote").textContent = tr(cutLen ? "export.srtCut" : "export.srtNote");
   $("#btnSrtSource").classList.toggle("hidden", !cutLen);
 
@@ -921,7 +935,7 @@ function renderClip() {
     if (prevEnd !== null && c.start - prevEnd > 1.5) frag.appendChild(Object.assign(document.createElement("span"), { className: "para-gap" }));
     prevEnd = c.end;
     const el = document.createElement("span");
-    el.className = "tc" + (isCueCut(c) ? " cut" : "") + (state.sel.has(it.i) ? " sel" : "") + (it.i === state.activeIdx ? " playing" : "")
+    el.className = "tc" + (isCueCut(c) ? " cut" : "") + (fixes().some((k) => c.start < k.at + k.dur && c.end > k.at) ? " redub" : "") + (state.sel.has(it.i) ? " sel" : "") + (it.i === state.activeIdx ? " playing" : "")
       + (marks.has(it.i) ? (marks.get(it.i).keep ? " sug-keep" : " sug") : "");
     el.dataset.i = it.i;
     el.textContent = c.text;
@@ -1251,10 +1265,68 @@ function setClipTool(name) {
   $("#clipTools").classList.toggle("folded", !name);
   localStorage.setItem("clipTool", name);
   if (name) localStorage.setItem("clipToolLast", name);
+  fitToolTabs();
 }
+/** Tab names that don't fit: the tabs not in use show only their icon (the name is in their tooltip) */
+function fitToolTabs() {
+  const nav = $("#clipTools");
+  nav.classList.remove("compact");
+  if ([...nav.querySelectorAll("button > span:not(.badge)")].some((s) => s.scrollWidth > s.clientWidth + 1)) nav.classList.add("compact");
+}
+new ResizeObserver(fitToolTabs).observe($("#clipTools"));
 $$("#clipTools [data-tool]").forEach((b) => { b.onclick = () => setClipTool(b.classList.contains("on") ? "" : b.dataset.tool); });
 $("#btnToolFold").onclick = () => setClipTool($("#clipTools").classList.contains("folded") ? localStorage.getItem("clipToolLast") || "ai" : "");
 setClipTool(localStorage.getItem("clipTool") ?? "ai");
+
+// Divider between the tools and the transcript: drag it to choose how tall the tools may get. Kept as a share of the
+// panel, so it follows the window size. Dragging it to the top, or a double-click, folds the tools away; dragging it
+// down while folded opens the last tool again. The tools never grow past their content, and the transcript keeps 120 px.
+function applyToolHeight() {
+  const pct = +localStorage.getItem("clipToolPct");
+  $("#toolBody").style.maxHeight = pct > 0 ? pct + "%" : "";
+}
+$("#toolSplit").addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const split = e.currentTarget, body = $("#toolBody"), panel = body.parentElement;
+  const y0 = e.clientY;
+  let start = body.offsetHeight, room = 0, h = start, moved = false;
+  split.setPointerCapture(e.pointerId);
+  split.onpointermove = (ev) => {
+    const dy = ev.clientY - y0;
+    if (!moved) {
+      if (Math.abs(dy) < 3) return;   // a plain click (or the first half of a double-click) changes nothing
+      moved = true;
+      split.classList.add("drag");
+      document.body.classList.add("resizing");
+      if (body.classList.contains("hidden")) {
+        setClipTool(localStorage.getItem("clipToolLast") || "ai");
+        body.style.maxHeight = "0px";
+        start = 0;
+      }
+      room = Math.max(0, body.offsetHeight + $("#transcript").offsetHeight - 120);
+    }
+    h = Math.min(room, Math.max(0, start + dy));
+    body.style.maxHeight = h + "px";
+  };
+  split.onpointerup = split.onpointercancel = () => {
+    split.onpointermove = split.onpointerup = split.onpointercancel = null;
+    split.classList.remove("drag");
+    document.body.classList.remove("resizing");
+    if (!moved) return;
+    if (h < 40) {
+      applyToolHeight();
+      setClipTool("");
+      return;
+    }
+    const cs = getComputedStyle(panel);
+    const inner = panel.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    localStorage.setItem("clipToolPct", ((h / inner) * 100).toFixed(1));
+    applyToolHeight();
+  };
+});
+$("#toolSplit").ondblclick = () => $("#btnToolFold").click();
+applyToolHeight();
 $("#btnIn").onclick = () => setRangeEnd("a");
 $("#btnOut").onclick = () => setRangeEnd("b");
 $("#btnRangeCut").onclick = toggleRangeCut;
@@ -1403,7 +1475,7 @@ $("#btnSrtSource").addEventListener("click", async (e) => {
 $("#btnExport").onclick = async () => {
   const burn = $("#expBurn").checked;
   if (burn && !state.cues.length) return toast(tr("toast.noSubsBurn"), true);
-  if (!burn && !state.removed.length) return toast(tr("toast.nothingToExport"), true);
+  if (!burn && !state.removed.length && !audioExportNote()) return toast(tr("toast.nothingToExport"), true);
   const btn = $("#btnExport");
   btn.disabled = true;
   $("#expDone").classList.add("hidden");

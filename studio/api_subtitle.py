@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, Response
 import subtitle as core
 
 from .asr import MODEL_STATE, cues_from_words, task_transcribe
+from .audio import clean_audio
 from .config import ROOT
 from .cutting import cut_suffix, is_cut, keep_segments, project_fps, remap_cues, task_export
 from .i18n import AppError, req_lang
@@ -135,6 +136,8 @@ async def api_save(pid: str, request: Request):
                      "removed": clean_ranges(e.get("removed"), dur),
                      # edit suggestions (review.py) the person chose to ignore
                      "ignored": [str(x)[:20] for x in (e.get("ignored") or [])][:5000]}
+    if "audio" in body:   # re-recorded lines, voice-over, muted ranges (audio.py)
+        p["audio"] = clean_audio(body["audio"], p)
     if "style" in body:
         p["style"] = body["style"]
     if "name" in body:

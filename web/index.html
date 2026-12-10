@@ -27,6 +27,8 @@
   <symbol id="i-gap" viewBox="0 0 24 24"><path d="M4 6v12M20 6v12"/><path d="M7 12h4M9 9.5l2.5 2.5L9 14.5M17 12h-4M15 9.5 12.5 12l2.5 2.5"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
 </svg>
 <!-- Translatable text: data-i18n / data-i18n-html / data-i18n-title keys from i18n.js.
      The Chinese text written here is only the default; i18n.js is the source of truth. -->
@@ -267,6 +269,12 @@
       <video id="video" preload="auto" playsinline></video>
       <div class="overlay" id="overlay"></div>
       <div class="stage-msg hidden" id="stageMsg"></div>
+      <!-- While recording (audio.js): countdown, the line to say, the clock -->
+      <div class="rec-overlay hidden" id="recOverlay">
+        <div class="rec-phase"><span class="rec-dot"></span><span id="recPhase"></span><span class="rec-clock" id="recClock">00:00.00</span></div>
+        <div class="rec-line" id="recLine"></div>
+        <button class="btn small" id="recStop" data-i18n="rec.stop" data-i18n-title="rec.stopTitle" title="停止录音（空格）">停止</button>
+      </div>
     </div>
     <!-- Timeline: a tool bar (range tools · playback · view and zoom), then the ruler, seek bar and cut strip -->
     <div class="transport">
@@ -276,6 +284,7 @@
           <button class="btn icon small ghost" id="btnOut" data-i18n-title="clip.outTitle" title="设结尾（O）：当前这一帧作为区间的结尾（包含这一帧）"><svg class="ic"><use href="#i-out"/></svg></button>
           <button class="btn icon small ghost" id="btnRangeCut" disabled data-i18n-title="clip.rangeCutTitle" title="剪掉选中的区间（Delete）"><svg class="ic"><use href="#i-cut"/></svg></button>
           <button class="btn icon small ghost" id="btnRangePlay" disabled data-i18n-title="clip.previewTitle" title="试听：从选区前 2 秒开始播放，听一下剪掉以后接得顺不顺"><svg class="ic"><use href="#i-listen"/></svg></button>
+          <button class="btn icon small ghost rec-tl" id="btnRecTl" data-i18n-title="rec.btnTitle" title="开始 / 停止录音（R）"><svg class="ic"><use href="#i-mic"/></svg></button>
           <span class="range-info" id="rangeInfo" data-i18n="clip.noRange">还没有选区</span>
           <button class="tip" data-note="noteRange">?</button>
           <p class="note hidden" id="noteRange" data-i18n-html="clip.noteRange">播放到要剪的开头按 <code>I</code>，到结尾按 <code>O</code>（工具栏上的两个括号按钮也一样），再按 <code>Delete</code> 剪掉；也可以在进度条下方的细条上按住拖动选一段。选中已剪的片段再按 <code>Delete</code> 就恢复。<br>要精确到帧：在进度条上滚动鼠标滚轮放大时间轴（也可以按 <code>+</code> <code>-</code>，<code>0</code> 回到整条），按 <code>,</code> <code>.</code> 一帧一帧移动，<code>I</code> 和 <code>O</code> 都包含当前这一帧；拖红条的两端可以逐帧挪动剪辑点。</p>
@@ -312,6 +321,13 @@
           <div class="cut-marks" id="cutMarks"></div>
           <div class="range-mark hidden" id="rangeMark"></div>
         </div>
+      </div>
+      <!-- Sound lanes (audio.js): the original with its waveform (re-recorded lines in green over it), and the
+           voice-over lane once there is one. Right-click for the actions. -->
+      <div class="tl-lanes" id="tlLanes">
+        <div class="lane" id="laneOrig" data-lane="orig" data-i18n-title="lane.title" title="原声轨：视频本来的声音。绿色是重录替换的句子，灰底是静音或压低的地方。点一下跳到那里，右键可以重录、录旁白、静音"><canvas></canvas><span class="lane-name" data-i18n="lane.orig">原声</span></div>
+        <div class="lane lane-voice hidden" id="laneVoice" data-lane="voice" data-i18n-title="lane.voiceTitle" title="旁白轨：录进来的旁白。右键可以改原声保留 / 压低 / 静音、降噪、重录、删除"><canvas></canvas><span class="lane-name" data-i18n="lane.voice">旁白</span></div>
+        <div class="lane-head hidden" id="laneHead"></div>
       </div>
     </div>
   </section>
@@ -377,6 +393,7 @@
         <button data-tool="ai"><svg class="ic"><use href="#i-sparkle"/></svg><span data-i18n="ai.title">AI 建议</span></button>
         <button data-tool="pause"><svg class="ic"><use href="#i-gap"/></svg><span data-i18n="clip.pause">去停顿</span></button>
         <button data-tool="segs" data-i18n-title="clip.segsTitle" title="手动剪掉和按句子剪掉的片段（去停顿剪掉的不算在内）。点一段选中它，可以单独恢复"><svg class="ic"><use href="#i-list"/></svg><span data-i18n="clip.segs">剪掉的片段</span><span class="badge hidden" id="segCount">0</span></button>
+        <button data-tool="rec" data-i18n-title="rec.tabTitle" title="重录说得不好的句子，或者录旁白"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="rec.tab">录音</span><span class="badge hidden" id="recCount">0</span></button>
         <button class="tool-fold" id="btnToolFold" data-i18n-title="clip.toolFold" title="收起 / 展开工具区，给文稿多留点地方"><svg class="ic"><use href="#i-chevron"/></svg></button>
       </nav>
 
@@ -437,7 +454,45 @@
           <div class="seg-list" id="segList"></div>
           <div class="hint" id="segEmpty" data-i18n="segs.empty">还没有剪掉的片段</div>
         </section>
+
+        <!-- Re-record a line / voice-over (audio.js; the sound work is in studio/audio.py) -->
+        <section class="tool hidden" data-tool="rec">
+          <div class="tool-row">
+            <div class="seg-switch" id="recMode">
+              <button data-mode="fix" class="on" data-i18n="rec.fix" data-i18n-title="rec.fixTitle" title="重录：替换原来那句的声音，自动调成和原片一样的音色、音量和环境声">重录一句</button>
+              <button data-mode="voice" data-i18n="rec.voice" data-i18n-title="rec.voiceTitle" title="旁白：在视频上叠一段解说，保持你自己的声音，原声可以保留、压低或静音">旁白</button>
+            </div>
+            <span class="spacer"></span>
+            <button class="tip" data-note="noteRec">?</button>
+          </div>
+          <p class="note hidden" id="noteRec" data-i18n-html="rec.note"><b>重录一句</b>：选中文稿里的句子（或在进度条上选一段），点“开始录音”。先放前面 2 秒原声，到这一句时原声静音，你跟着画面重新说一遍，说完按空格停止。新录音会放到原句的位置，自动调成原片的音色、音量，并铺上原片的环境声；比原句长一点会借用后面的停顿或稍微加快（音调不变）。人在镜头里时嘴型不会跟着变，适合脸不在画面里或改动不大的句子。<br><b>旁白</b>：从播放头（或选区开头）开始，倒数 3 秒后边放边录，保持你自己的声音，只做降噪和音量统一。<br>建议戴耳机录，免得音箱的声音被录进去。快捷键：<code>R</code> 开始 / 停止，<code>Esc</code> 放弃这次录音。</p>
+          <div class="rec-target" id="recTarget"></div>
+          <div class="tool-row rec-opts" id="recFixOpts">
+            <label class="opt-chk" data-i18n-title="rec.matchTitle" title="把新录音调成原片的音色和音量，并铺上原片的环境声（从停顿里采的）"><input type="checkbox" id="recMatch" checked><span data-i18n="rec.match">匹配原声</span></label>
+            <label class="opt-chk" data-i18n-title="rec.asrTitle" title="识别新录音的文字，替换这一句字幕（可以撤销）"><input type="checkbox" id="recAsr" checked><span data-i18n="rec.asr">按新录音改字幕</span></label>
+          </div>
+          <div class="tool-row rec-opts hidden" id="recVoiceOpts">
+            <span class="hint" data-i18n="rec.underLabel">原声</span>
+            <div class="seg-switch" id="recUnder" data-i18n-title="rec.underTitle" title="旁白下面的原声：保留、压低（约 -12 dB）还是静音">
+              <button data-under="keep" data-i18n="rec.under.keep">保留</button><button data-under="duck" class="on" data-i18n="rec.under.duck">压低</button><button data-under="mute" data-i18n="rec.under.mute">静音</button>
+            </div>
+          </div>
+          <div class="tool-row rec-opts">
+            <label class="opt-chk" data-i18n-title="rec.denoiseTitle" title="去掉录音里的风扇声、底噪"><input type="checkbox" id="recDenoise" checked><span data-i18n="rec.denoise">降噪</span></label>
+            <select id="recMic" data-i18n-title="rec.micTitle" title="用哪个麦克风"></select>
+          </div>
+          <div class="toolbar rec-bar">
+            <button class="btn primary rec-btn" id="btnRec" data-i18n-title="rec.btnTitle" title="开始 / 停止录音（R）"><span class="rec-dot"></span><span id="recBtnLabel" data-i18n="rec.start">开始录音</span></button>
+            <div class="meter hidden" id="recMeter"><i></i></div>
+            <span class="hint" id="recInfo"></span>
+          </div>
+          <div class="take-list" id="takeList"></div>
+          <div class="hint" id="takeEmpty" data-i18n="takes.empty">还没有录音</div>
+        </section>
       </div>
+
+      <!-- Divider: drag to share the height between the tools and the transcript; to the top or double-click folds the tools -->
+      <div class="tool-split" id="toolSplit" role="separator" aria-orientation="horizontal" data-i18n-title="clip.split" title="拖动调整工具区和文稿的高度。拖到最上面或双击：收起工具区，文稿占满"></div>
 
       <div class="tx-bar">
         <span class="tx-title" data-i18n="clip.byText">文稿</span>
@@ -623,6 +678,7 @@
 <script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="timeline.js"></script>
+<script src="audio.js"></script>
 <script src="library.js"></script>
 <script src="templates.js"></script>
 <script src="plans.js"></script>

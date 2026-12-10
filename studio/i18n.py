@@ -38,6 +38,7 @@ MESSAGES = {
     "export.cutting.one": {"en": "Cutting{burn} ({engine}), 1 segment…"},
     "export.cuttingBurn": {"zh": "并烧录字幕", "en": " and burning in subtitles"},
     "export.burning": {"zh": "烧录中({engine})…", "en": "Burning in subtitles ({engine})…"},
+    "export.mixing": {"zh": "混入录音中({engine})…", "en": "Mixing in the recordings ({engine})…"},
     "export.engineHw": {"zh": "硬件加速", "en": "hardware accelerated"},
     "export.engineCpu": {"zh": "CPU 高画质", "en": "CPU, high quality"},
     "export.done": {"zh": "导出完成，用时 {s} 秒", "en": "Export finished in {s} s"},
@@ -201,6 +202,13 @@ MESSAGES = {
                       "en": "{provider} keeps reporting too many requests or no quota left: {detail}. Try a lower concurrency in config.toml"},
     "llm.server": {"zh": "模型服务出错：{detail}", "en": "The model service returned an error: {detail}"},
     "llm.badJson": {"zh": "模型返回的格式不对：{detail}", "en": "The model's reply wasn't in the expected format: {detail}"},
+    # Re-recorded lines and voice-over (audio.py)
+    "take.unreadable": {"zh": "读不了这段录音：{detail}", "en": "Can't read this recording: {detail}"},
+    "take.noSpeech": {"zh": "录音里没听到说话声，检查一下麦克风是不是选对了、有没有静音",
+                      "en": "No speech in the recording. Check that the right microphone is chosen and not muted"},
+    "take.empty": {"zh": "录音是空的", "en": "The recording is empty"},
+    "take.tooBig": {"zh": "录音太长了", "en": "The recording is too long"},
+    "take.bad": {"zh": "找不到这段录音", "en": "Recording not found"},
     # Output file name suffixes
     "file.cut": {"zh": "_粗剪", "en": "_cut"},
     "file.burn": {"zh": "_字幕", "en": "_subtitled"},
