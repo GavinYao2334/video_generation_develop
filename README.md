@@ -76,12 +76,21 @@ On first start the recognition model is downloaded automatically (about 2 GB, st
 4. **Cut** (optional, for rough cuts). The tool bar above the seek bar holds the range tools, playback and the view switch; the **Cut** tab holds the transcript and four tools (AI suggestions, pause removal, the list of cut pieces, recording), one open at a time. Drag the line between the tools and the transcript to give either one more room; drag it to the top, or double-click it, to fold the tools so the transcript fills the panel. Hover over any button to see what it does; the small `?` icons explain each tool.
    - **By text**: on the **Cut** tab, click the sentences you don't want in the transcript (Shift for a range, Ctrl for several) and press `Delete`. Press it again to restore.
    - **By time**: press `I` where the cut should start and `O` where it should end, then `Delete` (or use the bracket and scissors buttons on the tool bar). You can also drag on the thin strip under the seek bar. The headphones button plays across the cut so you can hear whether it flows.
+   - **Split into pieces**, as in CapCut: press `B` (or `Ctrl+B`, or the split button on the tool bar) to split at the frame on screen; a white mark appears on the seek bar. Click a piece on the thin strip to select it and press `Delete` to cut it. `Q` deletes from the previous split point (or the start) up to the frame on screen, `W` from there to the next split point (or the end). Right-click the seek bar for “Delete this piece” and “Delete everything to the left / right”; right-click on a mark, or press `B` on it again, to take it away. Split points are only marks: what's cut shows in red as usual, and restore-all keeps them.
    - **Remove pauses**: cut the silence between phrases in one click, with settings for how long a pause must be and how much breathing room to keep. Gaps longer than 3 seconds are treated as B-roll and kept by default.
    - Red marks under the seek bar show what's cut; playback skips them. Each piece in the cut list can be restored on its own, and the restore-all button next to the totals goes back to the original.
    - **Source / Final cut** (on the tool bar, or `P`): the final-cut view shows the video as it will be exported. The seek bar, ruler and clock use the exported length, cut parts are joined up, and you can keep cutting. The Subtitles tab follows too: cut lines are left out and the times are final-cut times (a time you type there is taken as final-cut time). To bring back a cut line, switch to Source and restore it.
    - **Re-record a line or add a voice-over** (optional): see below.
-5. **Style**: on the **Style** tab, adjust font, size, color, outline, background box and position, with a live preview. **Exact preview** (the picture button at the right end of the tool bar) shows the frame exactly as the export will render it. Save a style as a preset to reuse it.
-6. **Export**, on the **Export** tab:
+5. **Style**: on the **Style** tab, adjust font, size, color, outline, background box and position, with a live preview (drag a slider, or type a value into the box beside it). **Exact preview** (the picture button at the right end of the tool bar) shows the frame exactly as the export will render it. Save a style as a preset to reuse it.
+   - **Subtitle language**: Chinese, English or bilingual. The English lines come from **Translate to English** on the Subtitles tab (AI, only the lines you kept), which switches to bilingual when it's done; for bilingual subtitles choose which line is **on top** and the size of the English one. The export and the SRT follow this setting.
+   - **Save a frame** (the camera button next to Exact preview): downloads the frame on screen as a full-quality PNG from the original video, without subtitles, e.g. for a cover. For one with the subtitles drawn in, open Exact preview and click **Download this image**. Step with `,` `.` to pick the exact frame.
+6. **Cover** (optional): on the **Cover** tab, make a cover for the video in 16:9 and 4:3. The cover button on the tool bar opens it with the frame on screen as the background.
+   - **The picture**: while the tab is open, the seek bar under it still moves the playhead and a small picture in the panel shows that frame (step with `,` `.`). Click **Use this frame as the background**, or add the frame as a picture. Frames come from the original video at full quality. A vertical frame sits in the middle with a blurred copy (or a solid color) filling the sides; drag or resize it, or click **Fill** / **Show all**.
+   - **Text**: **Add text**, type it (Enter for a new line), then font (the Chinese and English fonts on your computer, plus any `.ttf` / `.otf` you put into the `fonts` folder), size, bold, color, alignment, letter and line spacing, outline or box, shadow and its color: the same as subtitles, and **Use the subtitle style** copies them over. Sizes and percentages can be typed or dragged.
+   - **Pictures**: drag PNG / JPG files from your computer onto the cover (a transparent PNG stays transparent), or use **Add picture**; set the size and opacity.
+   - On the cover, drag to move and drag a corner to resize; things snap to the center lines. Double-click text to edit it. Arrow keys nudge (Shift: 10 pixels), `Delete` removes, `Ctrl+Z` / `Ctrl+Y` undo and redo. Layers can be reordered, duplicated and deleted. The cut keys do nothing on this tab, so nothing gets cut out of sight.
+   - **16:9 / 4:3**: switch at the top. Each ratio keeps its own positions (the first time, they're carried over from the other ratio and kept inside); sizes and styles are shared. Export this ratio or both, as JPG or PNG: 1920×1080 and 1440×1080, exactly what you see. A copy stays in the project for publishing later. YouTube covers must be under 2 MB.
+7. **Export**, on the **Export** tab:
    - **Download SRT**: just the subtitle file. If you made cuts, it asks which version: **Final cut** (only the kept lines, timed to the cut video, to go with the exported video) or **Original** (every line, timed to the original video).
    - **Export video**: check “Burn subtitles into the video” for a finished video; uncheck it to export only the rough cut.
    - **Fast** mode uses Intel integrated-graphics hardware encoding and falls back to the CPU if there's none. **High quality** always encodes on the CPU: slower, but better quality.
@@ -108,6 +117,8 @@ Under the seek bar there are sound lanes. **Original** shows the video's own sou
 | , / . | Previous / next frame |
 | + / - / 0 | Zoom the timeline in / out / show all |
 | I / O | Set the start / end of the cut range |
+| B / Ctrl+B | Split at the frame on screen (on a split point: take it away) |
+| Q / W | Delete left: from the previous split point to here / Delete right: from here to the next split point |
 | Delete | Delete the selected recording; otherwise cut / restore the selected range (any tab), or the selected sentences (on the Cut tab) |
 | P | Switch between the source and final-cut views |
 | R | Start / stop recording (re-record a line or voice-over, whichever the Record tool is set to) |
@@ -329,12 +340,21 @@ py -m venv .venv
 4. **剪辑**（可选，粗剪用）：进度条上方的工具栏放着选区工具、播放和视图切换；“剪辑”页放文稿和四个工具（AI 建议、去停顿、剪掉的片段、录音），一次只开一个。工具和文稿之间的分隔线可以上下拖，给哪边多留点地方都行；拖到最上面或双击它，工具区收起，文稿占满。鼠标停在按钮上会显示它的作用，小 `?` 图标里是每个工具的说明。
    - **按文字剪**：在“剪辑”页的文稿里点选没用的句子（Shift 连选、Ctrl 多选），按 `Delete` 剪掉，再按一次恢复。
    - **按时间剪**：播放到要剪的开头按 `I`，到结尾按 `O`，再按 `Delete`（也可以点工具栏上的括号和剪刀按钮）。也可以在进度条下方的细条上按住拖动选一段。耳机按钮可以先听剪完后接得顺不顺。
+   - **分段剪**（和剪映一样）：按 `B`（或 `Ctrl+B`，或工具栏上的分割按钮）在当前这一帧分割，进度条上出现一条白线。点细条上的一段选中它，按 `Delete` 剪掉。`Q` 删除从上一个分割点（没有就从开头）到当前这一帧之前，`W` 删除从当前这一帧到下一个分割点（没有就到结尾）。右键进度条还有“删除这一段”“删除左边全部 / 右边全部”；在分割点上右键，或在它上面再按一次 `B`，就去掉它。分割点只是标记：剪掉的部分照样是红条，“全部恢复”也会保留分割点。
    - **去停顿**：一键剪掉说话之间的空白，可以设置多长的停顿才剪、保留多少留白。超过 3 秒的空白默认当作空镜保留。
    - 进度条下方的红条就是剪掉的部分，播放时会自动跳过。“剪掉的片段”列表里每段都能单独恢复，总时长旁边的“全部恢复”按钮一键回到原样。
    - **原片 / 成片**（工具栏上，或按 `P`）：成片视图显示导出后的样子，进度条、刻度和时间都是导出后的长度，剪掉的部分自动接上，还可以接着剪。“字幕”页也跟着变：不显示剪掉的字幕，时间按成片算（在这里改时间也按成片时间填）。想加回剪掉的句子，切回原片恢复它。
    - **重录一句、加旁白**（可选）：见下面。
-5. **样式**：调整字体、字号、颜色、描边、底框和位置，画面上实时看到效果。点 **精确预览**（工具栏最右边的图片按钮）可以看导出时真实渲染出来的画面。调好的样式可以存为预设。
-6. **导出**：
+5. **样式**：调整字体、字号、颜色、描边、底框和位置，画面上实时看到效果（拖滑块，或者在旁边的框里直接输入数字）。点 **精确预览**（工具栏最右边的图片按钮）可以看导出时真实渲染出来的画面。调好的样式可以存为预设。
+   - **字幕语言**：中文、英文或中英双语。英文来自“字幕”页的 **翻译成英文**（AI，只翻没剪掉的句子），翻完会自动切到中英双语；双语时可以选 **上面一行** 是中文还是英文，以及英文的字号。导出的视频和 SRT 都按这里的设置来。
+   - **保存这一帧**（精确预览旁边的相机按钮）：把当前这一帧存成原视频完整画质的 PNG，不带字幕，可以拿来做封面。要带字幕的，打开精确预览，点 **下载这张图**。用 `,` `.` 逐帧挑到想要的那一帧。
+6. **封面**（可选）：在“封面”页给视频做 16:9 和 4:3 的封面。点工具栏上的封面按钮，会直接打开这一页，用当前这一帧当背景。
+   - **画面**：这一页开着时，下面的进度条照样能拖，面板里的小图显示播放位置的那一帧（`,` `.` 逐帧挑）。点 **用这一帧作背景**，或者把这一帧加成一张图片。帧取自原视频，完整画质。竖屏的画面放在中间，两边用模糊的同一画面（或纯色）填满；画面可以拖动、缩放，也可以点 **铺满** / **完整显示**。
+   - **文字**：点 **加文字**，输入文字（回车换行），再选字体（电脑里的中文、英文字体，再加上放进 `fonts` 文件夹的 `.ttf` / `.otf`）、字号、加粗、颜色、对齐、字间距、行距、描边或底框、阴影和阴影颜色：和字幕一样，点 **套用字幕的样式** 一键照搬。字号和百分比可以输入也可以拖。
+   - **图片**：把电脑里的 PNG / JPG 直接拖到封面上（透明背景的 PNG 保持透明），或者点 **加图片**；可以调大小和不透明度。
+   - 在封面上拖动来移动，拖四个角放大缩小，靠近中线自动对齐；双击文字直接改字。方向键微调（按住 Shift 一次 10 像素），`Delete` 删除，`Ctrl+Z` / `Ctrl+Y` 撤销和重做。图层可以调上下、复制、删除。这一页里剪辑的快捷键不起作用，不会在看不见视频时误剪。
+   - **16:9 / 4:3**：在最上面切换。两种比例的位置各存一份（第一次切过去时，按另一种比例的位置推算并放进画面里），大小和样式共用。可以导出当前比例或两种都导出，JPG 或 PNG：1920×1080 和 1440×1080，和看到的一模一样。项目里也会留一份，以后自动发布用。YouTube 的封面要小于 2 MB。
+7. **导出**：
    - **下载 SRT**：只要字幕文件。有剪辑时会问你要哪个版本：**成片字幕**（只有留下的句子，时间对齐剪好的视频，和导出的视频配套）或**原片字幕**（全部句子，时间对齐原视频）。
    - **导出视频**：勾选“把字幕烧录进画面”得到带字幕的成片；不勾选就只导出粗剪后的视频。
    - **快速** 模式用英特尔核显硬件编码，速度很快；电脑没有英特尔核显时会自动改用 CPU 编码。**高画质** 模式始终用 CPU 编码，更慢，但画质更好。
@@ -361,6 +381,8 @@ py -m venv .venv
 | , / . | 上一帧 / 下一帧 |
 | + / - / 0 | 放大 / 缩小时间轴 / 显示整条 |
 | I / O | 设置剪辑选区的开头 / 结尾 |
+| B / Ctrl+B | 在当前这一帧分割（在分割点上按：去掉它） |
+| Q / W | 删除左边：从上一个分割点到这里 / 删除右边：从这里到下一个分割点 |
 | Delete | 删除选中的录音；没选录音时剪掉 / 恢复选中的选区（任何页）或句子（在“剪辑”页） |
 | P | 切换原片 / 成片视图 |
 | R | 开始 / 停止录音（重录一句或旁白，看录音工具选的是哪个） |

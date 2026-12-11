@@ -1,0 +1,143 @@
+"""Cover maker (web/cover.js): a cover made from a video frame, with text and pictures on it, in 16:9 and 4:3.
+
+The page draws the cover itself (a canvas), so what you see is exactly the file you get. The server only keeps things:
+- cover.json in the project folder: the design (background frame, text and picture layers, where each sits per ratio);
+- cover/ in the project folder: the frames used (f_*.png, from the original video at full size), the pictures
+  dropped in (i_*.*), and the last export of each ratio (export_16x9.jpg / export_4x3.png ...), ready for publishing.
+Also the font list for the cover maker (studio/fonts.py) and the files of the app's own fonts."""
+from __future__ import annotations
+
+import io
+import json
+import re
+import threading
+import time
+import uuid
+
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse
+
+from .api_subtitle import render_still
+from .fonts import FONT_DIR, font_file, list_fonts
+from .i18n import AppError
+from .projects import load_project, pdir
+
+router = APIRouter()
+threading.Thread(target=list_fonts, daemon=True).start()   # read the font names once, before the tab first opens
+
+MAX_IMAGE = 40 * 1024 * 1024       # a picture dropped onto the cover
+MAX_DOC = 2 * 1024 * 1024          # cover.json
+FILE_RE = re.compile(r"(f_\d{6}|i_[0-9a-f]{12}|export_(16x9|4x3))\.(png|jpg|webp|gif)")
+RATIOS = {"16x9", "4x3"}
+
+
+def cover_dir(pid: str):
+    d = pdir(pid) / "cover"
+    d.mkdir(exist_ok=True)
+    return d
+
+
+def _used(doc: dict) -> set[str]:
+    names = {(doc.get("bg") or {}).get("src")}
+    names |= {ly.get("src") for ly in doc.get("layers", []) if isinstance(ly, dict)}
+    return {n for n in names if n}
+
+
+@router.get("/api/fonts")
+def api_fonts(rescan: int = 0):
+    return {"fonts": list_fonts(bool(rescan)), "dir": str(FONT_DIR)}
+
+
+@router.get("/api/fonts/file/{name}")
+def api_font_file(name: str):
+    f = font_file(name)
+    if not f:
+        raise AppError("cover.noFile", status=404)
+    return FileResponse(f, headers={"Cache-Control": "max-age=86400"})
+
+
+@router.get("/api/projects/{pid}/cover")
+def api_cover_get(pid: str):
+    """The saved design (None before the first one). Frames and pictures no layer uses any more are tidied away here
+    (not on save, so undo in an open page can still bring them back), unless they are only minutes old."""
+    f = pdir(pid) / "cover.json"
+    doc = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+    d = pdir(pid) / "cover"
+    if d.exists():
+        used = _used(doc or {})
+        for x in d.iterdir():
+            if x.name not in used and not x.name.startswith("export_") and time.time() - x.stat().st_mtime > 600:
+                x.unlink(missing_ok=True)
+    return {"cover": doc}
+
+
+@router.put("/api/projects/{pid}/cover")
+async def api_cover_put(pid: str, request: Request):
+    raw = await request.body()
+    if len(raw) > MAX_DOC:
+        raise AppError("cover.tooBig")
+    doc = json.loads(raw)
+    if not isinstance(doc, dict) or not isinstance(doc.get("layers", []), list) or len(doc.get("layers", [])) > 300:
+        raise AppError("cover.bad")
+    f = pdir(pid) / "cover.json"
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(f)
+    return {"ok": True}
+
+
+@router.post("/api/projects/{pid}/cover/frame")
+def api_cover_frame(pid: str, t: float):
+    """Keep the frame at t (full size, no subtitles) for the cover; the same frame is kept once."""
+    p = load_project(pid)
+    png, at = render_still(pid, p, t)
+    from PIL import Image
+    w, h = Image.open(io.BytesIO(png)).size
+    fps = p["meta"].get("fps") or 0
+    name = f"f_{round(at * fps) if fps else round(at * 1000):06d}.png"
+    (cover_dir(pid) / name).write_bytes(png)
+    return {"name": name, "w": w, "h": h, "t": round(at, 4)}
+
+
+@router.post("/api/projects/{pid}/cover/image")
+async def api_cover_image(pid: str, request: Request):
+    """A picture dropped onto the cover (PNG keeps its transparency). Checked with Pillow; stored as sent."""
+    raw = await request.body()
+    if len(raw) > MAX_IMAGE:
+        raise AppError("cover.tooBig")
+    from PIL import Image, UnidentifiedImageError
+    try:
+        im = Image.open(io.BytesIO(raw))
+        fmt, (w, h) = im.format, im.size
+        im.verify()
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
+        raise AppError("cover.badImage") from None
+    ext = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp", "GIF": "gif"}.get(fmt)
+    if not ext:
+        raise AppError("cover.badImage")
+    name = f"i_{uuid.uuid4().hex[:12]}.{ext}"
+    (cover_dir(pid) / name).write_bytes(raw)
+    return {"name": name, "w": w, "h": h}
+
+
+@router.get("/api/projects/{pid}/cover/file/{name}")
+def api_cover_file(pid: str, name: str):
+    f = pdir(pid) / "cover" / name
+    if not FILE_RE.fullmatch(name) or not f.is_file():
+        raise AppError("cover.noFile", status=404)
+    return FileResponse(f)
+
+
+@router.post("/api/projects/{pid}/cover/export")
+async def api_cover_export(pid: str, request: Request, ratio: str, fmt: str = "jpg"):
+    """Keep the exported cover of one ratio (the page downloads the same file), e.g. for publishing later."""
+    if ratio not in RATIOS or fmt not in ("jpg", "png"):
+        raise AppError("cover.bad")
+    raw = await request.body()
+    if len(raw) > MAX_IMAGE:
+        raise AppError("cover.tooBig")
+    d = cover_dir(pid)
+    for old in d.glob(f"export_{ratio}.*"):
+        old.unlink(missing_ok=True)
+    (d / f"export_{ratio}.{fmt}").write_bytes(raw)
+    return {"name": f"export_{ratio}.{fmt}"}

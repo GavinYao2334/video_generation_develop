@@ -64,6 +64,11 @@ def sub_lang(p: dict) -> str:
     return lang if lang in core.SUB_LANGS else "zh"
 
 
+def en_first(p: dict) -> bool:
+    """Bilingual subtitles with the English line on top (style "en_first")."""
+    return sub_lang(p) == "both" and bool((p.get("style") or {}).get("en_first"))
+
+
 def out_name(p: dict, ext: str) -> str:
     stem = Path(p["name"]).stem
     stem = re.sub(r'[\\/:*?"<>|]', "_", stem)

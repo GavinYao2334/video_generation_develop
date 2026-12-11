@@ -13,7 +13,7 @@ from . import audio as AU
 from .i18n import AppError, t
 from .jobs import say
 from .media import ffmpeg_progress, qsv_available, video_encoder_args, video_fps
-from .projects import WORK, cues_objs, load_project, out_name, save_project, sub_lang
+from .projects import WORK, cues_objs, en_first, load_project, out_name, save_project, sub_lang
 
 
 def project_fps(p: dict) -> float | None:
@@ -131,7 +131,7 @@ def task_export(job: dict, pid: str, mode: str, quality: int, burn: bool) -> Non
 
     ass = out_dir / "burn.ass"
     if cues:
-        core.write_srt(cues, out_dir / out_name(p, cut_suffix(cut, lang) + ".srt"), lang_sub)  # same timeline as the video
+        core.write_srt(cues, out_dir / out_name(p, cut_suffix(cut, lang) + ".srt"), lang_sub, en_first(p))  # same timeline as the video
     if burn:
         core.write_ass(cues, ass, (p["meta"]["w"], p["meta"]["h"]), p["style"])
     suffix = cut_suffix(cut, lang) + (t("file.burn", lang) if burn else "")

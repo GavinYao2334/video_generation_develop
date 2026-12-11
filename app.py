@@ -31,6 +31,7 @@ from fastapi.staticfiles import StaticFiles
 import subtitle as core
 from studio import config
 from studio.api_audio import router as audio_router
+from studio.api_cover import router as cover_router
 from studio.api_subtitle import router as subtitle_router
 from studio.api_vlog import router as vlog_router
 from studio.asr import ensure_model
@@ -66,6 +67,7 @@ config.ensure_config()
 app = FastAPI(title="字幕工作台")
 app.include_router(subtitle_router)
 app.include_router(audio_router)
+app.include_router(cover_router)
 app.include_router(vlog_router)
 app.include_router(library_router)
 app.include_router(templates_router)

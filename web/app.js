@@ -184,11 +184,12 @@ async function openProject(pid, pendingJob = null) {
   state.activeIdx = -1;
   state.words = p.words || [];
   const e = p.edit || {};
-  state.edit = { cuts: e.cuts || [], pause: { ...PAUSE_DEFAULT, ...(e.pause || {}) }, ignored: e.ignored || [] };
+  state.edit = { cuts: e.cuts || [], pause: { ...PAUSE_DEFAULT, ...(e.pause || {}) }, ignored: e.ignored || [], splits: e.splits || [] };
   state.review = p.review || null;
   state.fixes = p.fixes || null;
   state.edit.pause.override = { ...(state.edit.pause.override || {}) };
   state.audio = { takes: (p.audio && p.audio.takes) || [], mutes: (p.audio && p.audio.mutes) || [] };
+  coverReset();   // cover.js: this project's cover loads when its tab opens
   state.sel = new Set();
   state.range = { a: null, b: null };
   state.preview = null;
@@ -342,7 +343,7 @@ function renderOverlay() {
   // Rows to show, as write_ass does: Chinese lines, then the English line (own size, may wrap)
   const lang = state.style.lang || "zh", rows = [];
   if (cue && lang !== "en" && cue.text.trim()) cue.text.trim().split("\n").forEach((t) => rows.push({ t, en: false }));
-  if (cue && lang !== "zh" && (cue.en || "").trim()) rows.push({ t: cue.en.trim(), en: true });
+  if (cue && lang !== "zh" && (cue.en || "").trim()) rows[lang === "both" && state.style.en_first ? "unshift" : "push"]({ t: cue.en.trim(), en: true });
   if (!rows.length) { ov.innerHTML = ""; return; }
 
   const st = state.style, { w, h } = state.project.meta;
@@ -441,14 +442,20 @@ document.addEventListener("keydown", (e) => {
   const typing = ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable ||
     (ae.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(ae.type));
   if (recKey(e)) return;   // audio.js: while recording, Space / R stop and Esc throws it away
+  if (coverKey(e, typing)) return;   // cover.js: the Cover tab's own keys
   if ((e.ctrlKey || e.metaKey) && e.key === "z" && !typing) { e.preventDefault(); undo(); return; }
   if (typing) return;
+  // Split at the frame on screen: Ctrl+B as in CapCut, or B alone (timeline.js)
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyB") { e.preventDefault(); toggleSplitAt(playheadEdge()); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   // We handle the keys below and block the browser default: otherwise Space re-clicks a focused button,
   // and arrow keys also move a focused seek bar
   if (e.code === "KeyI") { e.preventDefault(); setRangeEnd("a"); return; }
   if (e.code === "KeyO") { e.preventDefault(); setRangeEnd("b"); return; }
   if (e.code === "KeyR") { e.preventDefault(); startRec(); return; }   // audio.js: record (re-record a line / voice-over)
+  if (e.code === "KeyB") { e.preventDefault(); toggleSplitAt(playheadEdge()); return; }
+  // Q / W: cut left / right of the frame on screen, to the previous / next split point (timeline.js), as in CapCut
+  if (e.code === "KeyQ" || e.code === "KeyW") { e.preventDefault(); trimSide(e.code === "KeyQ" ? "left" : "right"); return; }
   // Delete: a recording selected on a sound lane; a range on the bar is cut / restored from any tab (its tools are on
   // the timeline); selected lines on the cut tab
   if ((e.key === "Delete" || e.key === "Backspace") && AUD.sel) { e.preventDefault(); deleteTake(AUD.sel); return; }
@@ -1097,7 +1104,7 @@ $("#btnCut").onclick = () => setCutSel(true);
 $("#btnUncut").onclick = () => setCutSel(false);
 $("#btnRestoreAll").onclick = () => {
   snapshot();
-  state.edit = { cuts: [], pause: { ...state.edit.pause, on: false, override: {} } };
+  state.edit = { cuts: [], pause: { ...state.edit.pause, on: false, override: {} }, splits: state.edit.splits || [] };   // split points stay
   clearRange();
   afterEdit();
   toast(tr("toast.restoredAll"));
@@ -1232,7 +1239,11 @@ function renderSegs() {
       // Final-cut view: no cut part is shown, so a click only moves the playhead
       const seg = !finalCut.on && state.cutsMerged.find(([a, b]) => start >= a && start <= b);
       if (seg) { setRange(seg[0], seg[1]); video.currentTime = seg[0]; }
-      else {
+      else if (hasPieces()) {   // split into pieces (timeline.js): select the piece, Delete cuts it
+        const [a, b] = pieceAt(start);
+        setRange(a, b);
+        video.currentTime = start;
+      } else {
         video.currentTime = start;
         if (!finalCut.on && state.removed.some(([a, b]) => start >= a && start <= b)) toast(tr("toast.pauseCutHere"));
       }
@@ -1379,15 +1390,36 @@ $("#btnRangePlay").onclick = () => {
 // Style panel
 // ---------------------------------------------------------------------------
 // Form controls <-> style fields (style stores relative proportions, same as subtitle.py)
+/** A slider with a number box after it (span.num > input[type=number]): drag the one or type in the other. The box
+ *  takes values past the slider's ends, within its data-min / data-max (the slider then sits at its end). onValue(v)
+ *  gets each new number; the returned show(v) puts a value into both without calling onValue. Also used by cover.js. */
+function linkNum(range, onValue) {
+  const box = range.nextElementSibling.querySelector("input");
+  const lo = +(box.dataset.min ?? range.min), hi = +(box.dataset.max ?? range.max);
+  const tidy = (v) => Math.round(v * 100) / 100;
+  const show = (v) => { range.value = v; box.value = tidy(v); };
+  range.addEventListener("input", () => { box.value = range.value; onValue(+range.value); });
+  box.addEventListener("input", () => {   // while typing: take it once it's a number in range
+    const v = +box.value;
+    if (box.value !== "" && v >= lo && v <= hi) { range.value = v; onValue(v); }
+  });
+  box.addEventListener("change", () => {  // on Enter / leaving the box: clamp what was typed
+    const v = box.value === "" || isNaN(+box.value) ? +range.value : Math.min(hi, Math.max(lo, +box.value));
+    show(v);
+    onValue(v);
+  });
+  return show;
+}
+
 const styleFields = {
-  stSize: { get: (s) => Math.round(s.font_size * 1080), set: (s, v) => (s.font_size = v / 1080), fmt: (v) => v + "px" },
-  stOutline: { get: (s) => Math.round(s.outline * 100), set: (s, v) => (s.outline = v / 100), fmt: (v) => v + "%" },
-  stShadow: { get: (s) => Math.round((s.shadow || 0) * 100), set: (s, v) => (s.shadow = v / 100), fmt: (v) => v + "%" },
-  stMargin: { get: (s) => Math.round(s.margin_bottom * 100), set: (s, v) => (s.margin_bottom = v / 100), fmt: (v) => v + "%" },
-  stEnScale: { get: (s) => Math.round((s.en_scale ?? 0.7) * 100), set: (s, v) => (s.en_scale = v / 100), fmt: (v) => v + "%" },
+  stSize: { get: (s) => Math.round(s.font_size * 1080), set: (s, v) => (s.font_size = v / 1080) },
+  stOutline: { get: (s) => Math.round(s.outline * 100), set: (s, v) => (s.outline = v / 100) },
+  stShadow: { get: (s) => Math.round((s.shadow || 0) * 100), set: (s, v) => (s.shadow = v / 100) },
+  stMargin: { get: (s) => Math.round(s.margin_bottom * 100), set: (s, v) => (s.margin_bottom = v / 100) },
+  stEnScale: { get: (s) => Math.round((s.en_scale ?? 0.7) * 100), set: (s, v) => (s.en_scale = v / 100) },
   stBoxOpacity: {
     get: (s) => Math.round((1 - (s.box_alpha ?? 128) / 255) * 100),
-    set: (s, v) => (s.box_alpha = Math.round(255 * (1 - v / 100))), fmt: (v) => v + "%",
+    set: (s, v) => (s.box_alpha = Math.round(255 * (1 - v / 100))),
   },
 };
 
@@ -1408,13 +1440,16 @@ function fillStyleForm() {
   $("#stBoxColor").value = st.box_color || "#000000";
   $("#stBox").checked = !!st.box;
   $("#stLang").value = st.lang || "zh";
-  $$(".en-on").forEach((e) => e.classList.toggle("hidden", (st.lang || "zh") === "zh"));
-  for (const [id, f] of Object.entries(styleFields)) {
-    const inp = $("#" + id);
-    inp.value = f.get(st);
-    inp.nextElementSibling.textContent = f.fmt(inp.value);
-  }
+  syncLangRows();
+  for (const [id, f] of Object.entries(styleFields)) styleNums[id](f.get(st));
   syncBoxRows();
+}
+/** English size only when English shows; which line is on top only for bilingual subtitles */
+function syncLangRows() {
+  const lang = state.style.lang || "zh";
+  $$(".en-on").forEach((e) => e.classList.toggle("hidden", lang === "zh"));
+  $$(".both-on").forEach((e) => e.classList.toggle("hidden", lang !== "both"));
+  $$("#stEnFirst button").forEach((b) => b.classList.toggle("on", (b.dataset.top === "en") === !!state.style.en_first));
 }
 function syncBoxRows() {
   const on = $("#stBox").checked;
@@ -1426,13 +1461,10 @@ function styleChanged() {
   $("#stPreset").value = "";
   scheduleSave();
 }
+// Each slider and its number box (linkNum); fillStyleForm shows the values through styleNums
+const styleNums = {};
 for (const [id, f] of Object.entries(styleFields)) {
-  const inp = $("#" + id);
-  inp.addEventListener("input", () => {
-    f.set(state.style, +inp.value);
-    inp.nextElementSibling.textContent = f.fmt(inp.value);
-    styleChanged();
-  });
+  styleNums[id] = linkNum($("#" + id), (v) => { f.set(state.style, v); styleChanged(); });
 }
 $("#stFont").onchange = (e) => { state.style.font = e.target.value; styleChanged(); };
 $("#stBold").onchange = (e) => { state.style.bold = e.target.checked; styleChanged(); };
@@ -1448,15 +1480,22 @@ $("#stBox").onchange = (e) => {
 // Which subtitles show is part of the project, not of the look: presets neither set nor store it
 $("#stLang").onchange = (e) => {
   state.style.lang = e.target.value;
-  $$(".en-on").forEach((x) => x.classList.toggle("hidden", e.target.value === "zh"));
+  syncLangRows();
   if (e.target.value !== "zh" && !hasEnglish()) toast(tr("style.langNoEn"));
   renderCues();
   scheduleSave();
 };
+$$("#stEnFirst button").forEach((b) => {
+  b.onclick = () => {
+    state.style.en_first = b.dataset.top === "en";
+    syncLangRows();
+    scheduleSave();   // the preview follows on its next frame (renderOverlay compares the style)
+  };
+});
 $("#stPreset").onchange = (e) => {
   const p = state.meta.styles[e.target.value];
   if (!p) return;
-  state.style = { ...p, lang: state.style.lang, en_scale: p.en_scale ?? state.style.en_scale };
+  state.style = { ...p, lang: state.style.lang, en_first: state.style.en_first, en_scale: p.en_scale ?? state.style.en_scale };
   delete state.style["说明"];
   fillStyleForm();
   $("#stPreset").value = e.target.value;
@@ -1465,7 +1504,7 @@ $("#stPreset").onchange = (e) => {
 $("#btnSavePreset").onclick = async () => {
   const name = prompt(tr("style.presetName"));
   if (!name) return;
-  const { lang, ...look } = state.style;
+  const { lang, en_first, ...look } = state.style;
   await api(`/api/styles/${encodeURIComponent(name)}`, { method: "PUT", json: look });
   state.meta = await api("/api/meta");
   fillStyleForm();
@@ -1484,7 +1523,7 @@ $("#btnExact").onclick = async () => {
   img.removeAttribute("src");
   try {
     const blob = await api(`/api/projects/${state.project.id}/frame`, {
-      json: { t: video.currentTime, cues: state.cues, style: state.style },
+      json: { t: stillTime(), cues: state.cues, style: state.style },
     });
     img.src = URL.createObjectURL(blob);
   } catch (e) {
@@ -1494,6 +1533,22 @@ $("#btnExact").onclick = async () => {
     $("#exactSpin").classList.add("hidden");
   }
 };
+
+/** Where FFmpeg should seek for the frame on screen: a quarter frame before its start, since the seek keeps the first
+ *  frame at or after that time (the raw playhead is often inside the frame, which would give the next one) */
+function stillTime() {
+  const f = projFps();
+  return f ? Math.max(0, (frameAt(video.currentTime) - 0.25) / f) : video.currentTime;
+}
+/** Save the frame on screen as a full-size PNG of the original, for a cover. subs: with the subtitle drawn in */
+async function saveStill(subs) {
+  if (!state.project) return;
+  video.pause();
+  if (subs) await saveNow();   // the server draws the saved subtitles and style
+  location.href = `/api/projects/${state.project.id}/still?t=${stillTime().toFixed(4)}&subs=${subs ? 1 : 0}&lang=${LANG}`;
+}
+$("#btnStill").onclick = () => saveStill(false);
+$("#btnExactSave").onclick = () => saveStill(true);
 
 // ---------------------------------------------------------------------------
 // Export
@@ -1542,6 +1597,7 @@ $$(".tab").forEach((t) => (t.onclick = () => {
   $$(".tab").forEach((x) => x.classList.toggle("active", x === t));
   $$(".panel").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== t.dataset.tab));
   if (t.dataset.tab === "clip") renderClip();
+  if ((t.dataset.tab === "cover") !== CV.on) coverShow(t.dataset.tab === "cover");   // cover.js
 }));
 $$("[data-close]").forEach((b) => (b.onclick = () => b.closest(".modal").classList.add("hidden")));
 $$(".modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.classList.add("hidden"); }));
@@ -1557,7 +1613,7 @@ $("#btnHotSave").onclick = async () => {
   $("#hotModal").classList.add("hidden");
   toast(tr("toast.saved"));
 };
-$("#goHome").onclick = async () => { if (state.project) await saveNow(); showHome(); };
+$("#goHome").onclick = async () => { if (state.project) { await saveNow(); await coverFlush(); } showHome(); };
 
 // Settings: interface language. Switching saves pending edits and reloads, so every text is rebuilt in the new language.
 $("#langSelect").innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");

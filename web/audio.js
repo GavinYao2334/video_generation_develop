@@ -427,6 +427,7 @@ function laneMenu(e, lane) {
     items.push("-");
     items.push({ label: tr("menu.deleteTake"), key: "Delete", danger: true, run: () => deleteTake(k.id) });
   } else {
+    if (lane === "bar") items.push(...splitMenu(frameEdge(t), e.clientX), "-");   // timeline.js: split, cut left / right
     const i = cueAt(t);
     if (i >= 0) items.push({ label: tr("menu.fixLine", { text: esc(short(state.cues[i].text)) }), run: () => startRec("fix", { a: state.cues[i].start, b: state.cues[i].end, cue: i }) });
     items.push({ label: tr("menu.voiceHere", { t: fmtTime(tlX(t)) }), run: () => startRec("voice", { at: t }) });

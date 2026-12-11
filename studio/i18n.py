@@ -209,6 +209,12 @@ MESSAGES = {
     "take.empty": {"zh": "录音是空的", "en": "The recording is empty"},
     "take.tooBig": {"zh": "录音太长了", "en": "The recording is too long"},
     "take.bad": {"zh": "找不到这段录音", "en": "Recording not found"},
+    # Cover maker (api_cover.py)
+    "cover.badImage": {"zh": "这个文件不是能用的图片（支持 PNG、JPG、WebP、GIF）",
+                       "en": "This file isn't a picture that can be used (PNG, JPG, WebP or GIF)"},
+    "cover.tooBig": {"zh": "文件太大了", "en": "The file is too big"},
+    "cover.bad": {"zh": "封面数据有误", "en": "The cover data is malformed"},
+    "cover.noFile": {"zh": "找不到这个文件", "en": "File not found"},
     # Output file name suffixes
     "file.cut": {"zh": "_粗剪", "en": "_cut"},
     "file.burn": {"zh": "_字幕", "en": "_subtitled"},

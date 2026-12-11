@@ -200,6 +200,7 @@ function renderBarMarks() {
       return s && `<div style="${s}"></div>`;
     }).join("");
   renderSeams();   // app.js
+  renderSplitMarks();
   renderRuler();
   renderZoomUi();
   renderLanes();   // audio.js: the sound lanes under the bar
@@ -347,6 +348,104 @@ function dragCutEdge(edge, t, base) {
 }
 
 // ---------------------------------------------------------------------------
+// Split points, as in CapCut: marks that divide the video into pieces. B / Ctrl+B splits at the frame on screen (on a
+// split point it removes it); a click on the strip selects the piece around it (Delete cuts it); Q / W cut from the
+// frame on screen back to the previous split point / on to the next one. The start of each joined clip of a Vlog
+// project is a piece edge too. Split points only mark places: what is cut is still edit.cuts, and undo covers both.
+// ---------------------------------------------------------------------------
+function splitPoints() { return state.edit.splits || (state.edit.splits = []); }
+/** Piece edges in source seconds: the start and the end, split points, where joined clips start (app.js vlogClips) */
+function pieceEdges() {
+  const e = [0, srcDur(), ...splitPoints(), ...vlogClips().slice(1).map((c) => c.start)];
+  return [...new Set(e.map((x) => Math.round(x * 1e4) / 1e4))].sort((a, b) => a - b);
+}
+function hasPieces() { return pieceEdges().length > 2; }
+/** The piece that holds source time t: [a, b] */
+function pieceAt(t) {
+  const E = pieceEdges();
+  let k = 0;
+  while (k + 2 < E.length && E[k + 1] <= t) k++;
+  return [E[k], E[k + 1]];
+}
+/** Start of the frame on screen: a split there puts that frame in the piece after it, as CapCut does */
+function playheadEdge() { const f = projFps(); return f ? frameAt(video.currentTime) / f : video.currentTime; }
+/** Split at t, or take away the split point within half a frame of it */
+function toggleSplitAt(t) {
+  if (!state.project) return;
+  const f = projFps(), near = f ? 0.5 / f : 0.02, L = splitPoints();
+  const i = L.findIndex((x) => Math.abs(x - t) < near);
+  if (i < 0 && (t < near || t > srcDur() - near)) return toast(tr("split.edge"), true);
+  snapshot();
+  if (i >= 0) L.splice(i, 1);
+  else { L.push(t); L.sort((a, b) => a - b); }
+  afterEdit();
+  toast(tr(i >= 0 ? "split.removed" : "split.added", { t: fmtTime(tlX(t)) }));
+}
+function clearSplits() {
+  if (!splitPoints().length) return;
+  snapshot();
+  state.edit.splits = [];
+  afterEdit();
+  toast(tr("split.cleared"));
+}
+/** Q / W: cut from t back to the previous piece edge ("left") or on to the next one ("right"); all: to the very
+ *  start / end, whatever is between */
+function trimSide(side, t = playheadEdge(), all = false) {
+  if (!state.project) return;
+  const E = pieceEdges(), eps = 1e-4;
+  if (side === "left") {
+    const before = E.filter((x) => x < t - eps);
+    if (!before.length) return toast(tr("split.nothing"), true);
+    cutPiece(all ? 0 : before[before.length - 1], t, "after");
+  } else {
+    const after = E.filter((x) => x > t + eps);
+    if (!after.length) return toast(tr("split.nothing"), true);
+    cutPiece(t, all ? srcDur() : after[0], "before");
+  }
+}
+/** Cut [a, b]; the playhead goes to the first frame kept after it, or the last one kept before it */
+function cutPiece(a, b, land) {
+  const f = projFps();
+  if (b - a < (f ? 0.5 / f : 0.02) || overlapLen(state.removed, a, b) >= b - a - 0.01) return toast(tr("split.nothing"), true);
+  snapshot();
+  const len = tlX(b) - tlX(a);   // what leaves the final cut
+  state.edit.cuts = mergeRanges([...state.edit.cuts, [a, b]]);
+  clearRange();
+  afterEdit();
+  $("#skipCuts").checked = true;
+  // past every cut joined to this one (state.removed is merged), on the first / last kept frame
+  const r = state.removed.find(([x, y]) => x <= a + 1e-3 && b <= y + 1e-3) || [a, b];
+  video.currentTime = land === "after" && r[1] < srcDur() - 0.01 ? r[1] : Math.max(0, r[0] - (f ? 0.5 / f : 0.02));
+  toast(tr("toast.cutSec", { s: len.toFixed(1) }));
+}
+/** Split marks on the bar (white), in the time of the view */
+function renderSplitMarks() {
+  $("#splitMarks").innerHTML = (state.edit ? splitPoints() : []).map((t) => {
+    const x = tlPos(t);
+    return x < 0 || x > 1 ? "" : `<div style="left:${(x * 100).toFixed(3)}%"></div>`;
+  }).join("");
+}
+/** Right-click on the bar (audio.js laneMenu): split here or take the split point away, cut left / right of here, the
+ *  piece, everything left / right */
+function splitMenu(t, clientX) {
+  const r = $("#cutStrip").getBoundingClientRect(), px = r.width / ((tl.b - tl.a) || 1);
+  const sp = splitPoints().find((x) => Math.abs(r.left + (tlX(x) - tl.a) * px - clientX) <= TL_EDGE_PX);
+  const items = [
+    { label: tr(sp !== undefined ? "menu.unsplit" : "menu.split", { t: fmtTime(tlX(sp ?? t)) }), key: "B", run: () => toggleSplitAt(sp ?? t) },
+    { label: tr("menu.cutLeft"), key: "Q", run: () => trimSide("left", t) },
+    { label: tr("menu.cutRight"), key: "W", run: () => trimSide("right", t) },
+  ];
+  if (hasPieces()) {
+    const [a, b] = pieceAt(t);
+    items.push({ label: tr("menu.cutPiece"), key: "Delete", run: () => cutPiece(a, b, "after") },
+               { label: tr("menu.cutAllLeft"), run: () => trimSide("left", t, true) },
+               { label: tr("menu.cutAllRight"), run: () => trimSide("right", t, true) });
+  }
+  if (splitPoints().length) items.push({ label: tr("menu.clearSplits"), run: clearSplits });
+  return items;
+}
+
+// ---------------------------------------------------------------------------
 // Mouse, buttons
 // ---------------------------------------------------------------------------
 $(".seek-wrap").addEventListener("wheel", (e) => {
@@ -383,6 +482,9 @@ $("#btnZoomIn").onclick = () => tlZoomKey(1 / TL_STEP);
 $("#btnZoomOut").onclick = () => tlZoomKey(TL_STEP);
 $("#btnZoomFit").onclick = tlFit;
 $("#btnPrevFrame").onclick = () => stepFrame(-1);
+$("#btnSplit").onclick = () => toggleSplitAt(playheadEdge());
+$("#btnTrimL").onclick = () => trimSide("left");
+$("#btnTrimR").onclick = () => trimSide("right");
 $("#btnNextFrame").onclick = () => stepFrame(1);
 $$("#viewSwitch button").forEach((b) => { b.onclick = () => finalCutSet(b.dataset.view === "final"); });
 window.addEventListener("resize", () => renderTimeline());

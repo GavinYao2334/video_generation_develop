@@ -330,20 +330,21 @@ def fmt_srt_time(t: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def cue_lines(c: Cue, lang: str = "zh") -> list[str]:
-    """What a cue shows: lang "zh" the subtitle text, "en" its English translation, "both" Chinese then English."""
+def cue_lines(c: Cue, lang: str = "zh", en_first: bool = False) -> list[str]:
+    """What a cue shows: lang "zh" the subtitle text, "en" its English translation, "both" Chinese then English
+    (English then Chinese with en_first)."""
     zh, en = c.text.strip(), c.en.strip()
     if lang == "en":
         return [en] if en else []
     if lang == "both":
-        return [x for x in (zh, en) if x]
+        return [x for x in ((en, zh) if en_first else (zh, en)) if x]
     return [zh] if zh else []
 
 
-def write_srt(cues: list[Cue], path: Path, lang: str = "zh") -> None:
+def write_srt(cues: list[Cue], path: Path, lang: str = "zh", en_first: bool = False) -> None:
     lines, i = [], 0
     for c in cues:
-        rows = cue_lines(c, lang)
+        rows = cue_lines(c, lang, en_first)
         if not rows:
             continue                                     # e.g. a line without English when exporting English only
         i += 1
@@ -422,15 +423,20 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         return x.replace("\\", "＼").replace("{", "｛").replace("}", "｝").replace("\n", "\\N")
 
     # English lines: their own size (a fraction of the Chinese size) and smart wrapping (\q0), since a translation
-    # is often longer than the line is wide; Chinese lines are already broken to length and never wrap
+    # is often longer than the line is wide; Chinese lines are already broken to length and never wrap.
+    # Bilingual with en_first: English on top, then the Chinese at the normal size again
     lang = style.get("lang", "zh")
+    en_first = lang == "both" and bool(style.get("en_first"))
     en_tag = "{\\fs%d}" % round(fs * style.get("en_scale", EN_SCALE))
     events = []
     for c in cues:
         zh, en = c.text.strip(), c.en.strip()
         parts = [esc(zh)] if lang in ("zh", "both") and zh else []
         if lang in ("en", "both") and en:
-            parts.append(en_tag + esc(en))
+            if en_first:
+                parts = [en_tag + esc(en)] + ["{\\fs%d}" % fs + x for x in parts]
+            else:
+                parts.append(en_tag + esc(en))
         if not parts:
             continue
         txt = ("{\\q0}" if lang != "zh" and en else "") + "\\N".join(parts)

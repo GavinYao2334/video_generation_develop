@@ -14,6 +14,11 @@
   <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.8"/><circle cx="6" cy="18" r="2.8"/><path d="M8.2 7.8 20 19M8.2 16.2 20 5"/></symbol>
   <symbol id="i-restore" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
   <symbol id="i-restore-all" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v5h5"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 8.5 4.5 12 8 15.5M16 8.5l3.5 3.5-3.5 3.5"/></symbol>
+  <symbol id="i-trim-left" viewBox="0 0 24 24"><path d="M16 4v16"/><path d="M5 9l6 6M11 9l-6 6"/></symbol>
+  <symbol id="i-trim-right" viewBox="0 0 24 24"><path d="M8 4v16"/><path d="M13 9l6 6M19 9l-6 6"/></symbol>
+  <symbol id="i-cover" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 15.5 8 11.5l3.5 3 3-2.5 6 4.5"/><path d="M7.5 8.5h6"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3.2L9 5.5h6L16.8 8H20v11H4z"/><circle cx="12" cy="13.3" r="3.4"/></symbol>
   <symbol id="i-listen" viewBox="0 0 24 24"><path d="M4 17v-5a8 8 0 0 1 16 0v5"/><path d="M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
@@ -269,6 +274,12 @@
       <video id="video" preload="auto" playsinline></video>
       <div class="overlay" id="overlay"></div>
       <div class="stage-msg hidden" id="stageMsg"></div>
+      <!-- Cover maker (cover.js): shown instead of the video while the Cover tab is open -->
+      <div class="cover-stage" id="coverStage">
+        <canvas id="cvCanvas"></canvas>
+        <div class="cv-empty hidden" id="cvEmpty" data-i18n="cover.empty">在下面的进度条上挑一帧，点右边的“用这一帧作背景”；也可以把电脑里的图片直接拖到这里。</div>
+        <span class="cv-size" id="cvSizeTag"></span>
+      </div>
       <!-- While recording (audio.js): countdown, the line to say, the clock -->
       <div class="rec-overlay hidden" id="recOverlay">
         <div class="rec-phase"><span class="rec-dot"></span><span id="recPhase"></span><span class="rec-clock" id="recClock">00:00.00</span></div>
@@ -284,10 +295,15 @@
           <button class="btn icon small ghost" id="btnOut" data-i18n-title="clip.outTitle" title="设结尾（O）：当前这一帧作为区间的结尾（包含这一帧）"><svg class="ic"><use href="#i-out"/></svg></button>
           <button class="btn icon small ghost" id="btnRangeCut" disabled data-i18n-title="clip.rangeCutTitle" title="剪掉选中的区间（Delete）"><svg class="ic"><use href="#i-cut"/></svg></button>
           <button class="btn icon small ghost" id="btnRangePlay" disabled data-i18n-title="clip.previewTitle" title="试听：从选区前 2 秒开始播放，听一下剪掉以后接得顺不顺"><svg class="ic"><use href="#i-listen"/></svg></button>
+          <span class="tl-sep"></span>
+          <button class="btn icon small ghost" id="btnSplit" data-i18n-title="clip.splitTitle" title="分割（B 或 Ctrl+B）：在当前这一帧把视频断开。断开后点进度条下方细条上的一段就选中它，按 Delete 剪掉。在分割点上再按一次就去掉它"><svg class="ic"><use href="#i-split"/></svg></button>
+          <button class="btn icon small ghost" id="btnTrimL" data-i18n-title="clip.trimLeftTitle" title="删除左边（Q）：剪掉从上一个分割点（没有就从开头）到当前这一帧之前的部分"><svg class="ic"><use href="#i-trim-left"/></svg></button>
+          <button class="btn icon small ghost" id="btnTrimR" data-i18n-title="clip.trimRightTitle" title="删除右边（W）：剪掉从当前这一帧到下一个分割点（没有就到结尾）的部分"><svg class="ic"><use href="#i-trim-right"/></svg></button>
+          <span class="tl-sep"></span>
           <button class="btn icon small ghost rec-tl" id="btnRecTl" data-i18n-title="rec.btnTitle" title="开始 / 停止录音（R）"><svg class="ic"><use href="#i-mic"/></svg></button>
           <span class="range-info" id="rangeInfo" data-i18n="clip.noRange">还没有选区</span>
           <button class="tip" data-note="noteRange">?</button>
-          <p class="note hidden" id="noteRange" data-i18n-html="clip.noteRange">播放到要剪的开头按 <code>I</code>，到结尾按 <code>O</code>（工具栏上的两个括号按钮也一样），再按 <code>Delete</code> 剪掉；也可以在进度条下方的细条上按住拖动选一段。选中已剪的片段再按 <code>Delete</code> 就恢复。<br>要精确到帧：在进度条上滚动鼠标滚轮放大时间轴（也可以按 <code>+</code> <code>-</code>，<code>0</code> 回到整条），按 <code>,</code> <code>.</code> 一帧一帧移动，<code>I</code> 和 <code>O</code> 都包含当前这一帧；拖红条的两端可以逐帧挪动剪辑点。</p>
+          <p class="note hidden" id="noteRange" data-i18n-html="clip.noteRange">播放到要剪的开头按 <code>I</code>，到结尾按 <code>O</code>（工具栏上的两个括号按钮也一样），再按 <code>Delete</code> 剪掉；也可以在进度条下方的细条上按住拖动选一段。选中已剪的片段再按 <code>Delete</code> 就恢复。<br>要精确到帧：在进度条上滚动鼠标滚轮放大时间轴（也可以按 <code>+</code> <code>-</code>，<code>0</code> 回到整条），按 <code>,</code> <code>.</code> 一帧一帧移动，<code>I</code> 和 <code>O</code> 都包含当前这一帧；拖红条的两端可以逐帧挪动剪辑点。<br>像剪映一样分段：按 <code>B</code>（或 <code>Ctrl+B</code>）在当前这一帧分割，点细条上的一段选中它，按 <code>Delete</code> 剪掉；<code>Q</code> 删除从上一个分割点到这里，<code>W</code> 删除从这里到下一个分割点（没有分割点就是开头 / 结尾）。右键进度条还有“删除这一段”“删除左边全部 / 右边全部”。</p>
         </div>
         <div class="tl-play">
           <button class="btn icon small ghost" id="btnPrevFrame" data-i18n-title="player.prevFrame" title="上一帧（,）"><svg class="ic"><use href="#i-prev"/></svg></button>
@@ -306,6 +322,8 @@
             <button class="btn icon small ghost" id="btnZoomIn" data-i18n-title="zoom.in" title="放大时间轴（+）。也可以在进度条上滚动鼠标滚轮，Shift+滚轮左右移动"><svg class="ic"><use href="#i-zoom-in"/></svg></button>
           </div>
           <span class="tl-sep"></span>
+          <button class="btn icon small ghost" id="btnCover" data-i18n-title="player.coverTitle" title="用这一帧做封面：打开“封面”页，把当前这一帧作为封面的背景"><svg class="ic"><use href="#i-cover"/></svg></button>
+          <button class="btn icon small ghost" id="btnStill" data-i18n-title="player.stillTitle" title="保存这一帧：原视频的完整画质 PNG，不带字幕，可以拿来做封面。要带字幕的，点右边的精确预览，在里面下载"><svg class="ic"><use href="#i-camera"/></svg></button>
           <button class="btn icon small ghost" id="btnExact" data-i18n-title="player.exactTitle" title="精确预览：用导出时的引擎把当前这一帧连同字幕画成一张图，和导出后完全一样（只是一张图，不是视频）"><svg class="ic"><use href="#i-image"/></svg></button>
         </div>
       </div>
@@ -316,8 +334,10 @@
         <input type="range" id="seek" min="0" max="1000" value="0" step="any">
         <!-- Vlog projects: where each joined clip starts (app.js renderSeams) -->
         <div class="seam-marks" id="seamMarks"></div>
+        <!-- Split points (timeline.js): white marks dividing the video into pieces -->
+        <div class="split-marks" id="splitMarks"></div>
         <!-- Strip under the seek bar: red = cut parts, blue = manually selected range; drag here to select a range -->
-        <div class="cut-strip" id="cutStrip" data-i18n-title="player.strip" title="按住拖动选一段要剪的区间；拖红条的两端可以微调剪辑点（放大后能精确到帧）；点红条选中已剪的片段">
+        <div class="cut-strip" id="cutStrip" data-i18n-title="player.strip" title="按住拖动选一段要剪的区间；拖红条的两端可以微调剪辑点（放大后能精确到帧）；点红条选中已剪的片段；分割以后，点一段选中这一段">
           <div class="cut-marks" id="cutMarks"></div>
           <div class="range-mark hidden" id="rangeMark"></div>
         </div>
@@ -337,6 +357,7 @@
       <button class="tab active" data-tab="subs" data-i18n="tab.subs">字幕</button>
       <button class="tab" data-tab="clip" data-i18n="tab.clip">剪辑</button>
       <button class="tab" data-tab="style" data-i18n="tab.style">样式</button>
+      <button class="tab" data-tab="cover" data-i18n="tab.cover">封面</button>
       <button class="tab" data-tab="export" data-i18n="tab.export">导出</button>
     </nav>
 
@@ -514,7 +535,9 @@
           <option value="en" data-i18n="style.lang.en">英文</option>
           <option value="both" data-i18n="style.lang.both">中英双语</option>
         </select></div>
-      <div class="row en-on hidden"><label data-i18n="style.enScale">英文字号</label><input type="range" id="stEnScale" min="40" max="100"><output></output></div>
+      <div class="row both-on hidden"><label data-i18n="style.top">上面一行</label>
+        <div class="seg-switch" id="stEnFirst"><button data-top="zh" class="on" data-i18n="style.lang.zh">中文</button><button data-top="en" data-i18n="style.lang.en">英文</button></div></div>
+      <div class="row en-on hidden"><label data-i18n="style.enScale">英文字号</label><input type="range" id="stEnScale" min="40" max="100"><span class="num"><input type="number" data-min="20" data-max="200"><i>%</i></span></div>
       <div class="sep"></div>
       <div class="row">
         <label data-i18n="style.preset">预设</label>
@@ -522,19 +545,83 @@
         <button class="btn ghost small" id="btnSavePreset" data-i18n="style.savePreset">存为预设</button>
       </div>
       <div class="row"><label data-i18n="style.font">字体</label><select id="stFont"></select></div>
-      <div class="row"><label data-i18n="style.size">字号</label><input type="range" id="stSize" min="20" max="160"><output></output></div>
+      <div class="row"><label data-i18n="style.size">字号</label><input type="range" id="stSize" min="20" max="160"><span class="num"><input type="number" data-min="8" data-max="400"><i>px</i></span></div>
       <div class="row"><label data-i18n="style.bold">加粗</label><input type="checkbox" id="stBold"></div>
       <div class="row"><label data-i18n="style.color">文字颜色</label><input type="color" id="stColor"></div>
       <div class="sep"></div>
       <div class="row"><label data-i18n="style.box">底框</label><input type="checkbox" id="stBox"><span class="hint" data-i18n="style.boxHint">开启后描边变成底框</span></div>
       <div class="row box-off"><label data-i18n="style.outlineColor">描边颜色</label><input type="color" id="stOutlineColor"></div>
       <div class="row box-on"><label data-i18n="style.boxColor">底框颜色</label><input type="color" id="stBoxColor"></div>
-      <div class="row box-on"><label data-i18n="style.boxOpacity">底框不透明度</label><input type="range" id="stBoxOpacity" min="0" max="100"><output></output></div>
-      <div class="row"><label id="lblOutline" data-i18n="style.outline">描边粗细</label><input type="range" id="stOutline" min="0" max="40"><output></output></div>
-      <div class="row box-off"><label data-i18n="style.shadow">阴影</label><input type="range" id="stShadow" min="0" max="15"><output></output></div>
+      <div class="row box-on"><label data-i18n="style.boxOpacity">底框不透明度</label><input type="range" id="stBoxOpacity" min="0" max="100"><span class="num"><input type="number" data-min="0" data-max="100"><i>%</i></span></div>
+      <div class="row"><label id="lblOutline" data-i18n="style.outline">描边粗细</label><input type="range" id="stOutline" min="0" max="40"><span class="num"><input type="number" data-min="0" data-max="100"><i>%</i></span></div>
+      <div class="row box-off"><label data-i18n="style.shadow">阴影</label><input type="range" id="stShadow" min="0" max="15"><span class="num"><input type="number" data-min="0" data-max="50"><i>%</i></span></div>
       <div class="sep"></div>
-      <div class="row"><label data-i18n="style.margin">距底部</label><input type="range" id="stMargin" min="0" max="70"><output></output></div>
+      <div class="row"><label data-i18n="style.margin">距底部</label><input type="range" id="stMargin" min="0" max="70"><span class="num"><input type="number" data-min="0" data-max="95"><i>%</i></span></div>
       <p class="note" data-i18n-html="style.note">字号按画面短边 1080 像素计算，横屏竖屏自动适配。<br>画面上的字幕就是导出效果；想百分百确认，点播放器下方的“精确预览”。</p>
+    </div>
+
+    <!-- Cover maker (cover.js): the stage shows the cover while this tab is open -->
+    <div class="panel hidden" data-panel="cover">
+      <div class="row"><label data-i18n="cover.ratio">比例</label>
+        <div class="seg-switch" id="cvRatio"><button data-r="16:9" class="on">16:9</button><button data-r="4:3">4:3</button></div></div>
+      <h4 data-i18n="cover.frame">画面</h4>
+      <div class="cv-pick">
+        <canvas id="cvLive"></canvas>
+        <div class="cv-pick-side">
+          <div class="cv-live-time"><span data-i18n="cover.playhead">播放位置</span> <b id="cvLiveTime">00:00.00</b></div>
+          <button class="btn primary small" id="cvUseFrame" data-i18n="cover.useFrame">用这一帧作背景</button>
+          <button class="btn small" id="cvAddFrame" data-i18n="cover.addFrame">加成一张图片</button>
+          <p class="hint" data-i18n="cover.liveNote">在下面的进度条上拖动，或按 , . 一帧一帧挑，挑好点上面的按钮。</p>
+        </div>
+      </div>
+      <p class="hint" id="cvBgInfo"></p>
+      <div class="row cv-bg-on"><label data-i18n="cover.bgSize">画面大小</label><input type="range" id="cvBgSize" min="30" max="300"><span class="num"><input type="number" data-min="5" data-max="1000"><i>%</i></span></div>
+      <div class="row cv-bg-on"><span></span><div class="cv-btns">
+        <button class="btn small ghost" data-fit="cover" data-i18n="cover.fitCover">铺满</button>
+        <button class="btn small ghost" data-fit="contain" data-i18n="cover.fitContain">完整显示</button>
+        <button class="btn small ghost" data-fit="center" data-i18n="cover.center">居中</button></div></div>
+      <div class="row"><label data-i18n="cover.fill">空白处</label>
+        <div class="seg-switch" id="cvFill"><button data-fill="blur" class="on" data-i18n="cover.fillBlur">模糊画面</button><button data-fill="color" data-i18n="cover.fillColor">纯色</button></div>
+        <input type="color" id="cvFillColor"></div>
+      <div class="sep"></div>
+      <div class="cv-head"><h4 data-i18n="cover.layers">图层</h4>
+        <button class="btn small" id="cvAddText" data-i18n="cover.addText">加文字</button>
+        <button class="btn small" id="cvAddImage" data-i18n="cover.addImage">加图片</button>
+        <input type="file" id="cvImageFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></div>
+      <div class="cv-layers" id="cvLayers"></div>
+      <p class="note" data-i18n="cover.note">在封面上拖动来移动，拖四个角来放大缩小（文字是改字号），靠近中线会自动对齐；双击文字可以直接改字。方向键微调（按住 Shift 一次 10 像素），Delete 删除，Ctrl+Z 撤销，Ctrl+Y 重做。电脑里的图片（比如透明背景的 PNG）可以直接拖到封面上。两种比例的位置各存一份，大小和样式共用。</p>
+      <div class="cv-props hidden" id="cvTextProps">
+        <div class="sep"></div>
+        <h4 data-i18n="cover.textProps">选中的文字</h4>
+        <textarea id="cvText" rows="2" data-i18n-placeholder="cover.textPh" placeholder="输入封面上的文字，回车换行"></textarea>
+        <div class="row"><label data-i18n="style.font">字体</label><select id="cvFont"></select></div>
+        <p class="hint" id="cvFontNote"></p>
+        <div class="row"><label data-i18n="style.size">字号</label><input type="range" id="cvSize" min="20" max="400"><span class="num"><input type="number" data-min="8" data-max="1000"><i>px</i></span></div>
+        <div class="row"><label data-i18n="style.bold">加粗</label><input type="checkbox" id="cvBold"></div>
+        <div class="row"><label data-i18n="style.color">文字颜色</label><input type="color" id="cvColor"></div>
+        <div class="row"><label data-i18n="cover.align">对齐</label><div class="seg-switch" id="cvAlign"><button data-align="left" data-i18n="cover.alignL">左</button><button data-align="center" class="on" data-i18n="cover.alignC">中</button><button data-align="right" data-i18n="cover.alignR">右</button></div></div>
+        <div class="row"><label data-i18n="cover.spacing">字间距</label><input type="range" id="cvSpacing" min="-20" max="100"><span class="num"><input type="number" data-min="-100" data-max="400"><i>px</i></span></div>
+        <div class="row"><label data-i18n="cover.line">行距</label><input type="range" id="cvLine" min="80" max="250"><span class="num"><input type="number" data-min="50" data-max="500"><i>%</i></span></div>
+        <div class="row"><label data-i18n="style.box">底框</label><input type="checkbox" id="cvBox"><span class="hint" data-i18n="style.boxHint">开启后描边变成底框</span></div>
+        <div class="row cv-box-off"><label data-i18n="style.outlineColor">描边颜色</label><input type="color" id="cvOutlineColor"></div>
+        <div class="row cv-box-on"><label data-i18n="style.boxColor">底框颜色</label><input type="color" id="cvBoxColor"></div>
+        <div class="row cv-box-on"><label data-i18n="style.boxOpacity">底框不透明度</label><input type="range" id="cvBoxOpacity" min="0" max="100"><span class="num"><input type="number" data-min="0" data-max="100"><i>%</i></span></div>
+        <div class="row"><label id="cvLblOutline" data-i18n="style.outline">描边粗细</label><input type="range" id="cvOutline" min="0" max="40"><span class="num"><input type="number" data-min="0" data-max="100"><i>%</i></span></div>
+        <div class="row cv-box-off"><label data-i18n="style.shadow">阴影</label><input type="range" id="cvShadow" min="0" max="15"><span class="num"><input type="number" data-min="0" data-max="50"><i>%</i></span></div>
+        <div class="row cv-box-off"><label data-i18n="cover.shadowColor">阴影颜色</label><input type="color" id="cvShadowColor"></div>
+        <div class="cv-btns"><button class="btn small ghost" id="cvFromSubs" data-i18n="cover.fromSubs">套用字幕的样式</button></div>
+      </div>
+      <div class="cv-props hidden" id="cvImageProps">
+        <div class="sep"></div>
+        <h4 data-i18n="cover.imageProps">选中的图片</h4>
+        <div class="row"><label data-i18n="cover.imgSize">大小</label><input type="range" id="cvImgSize" min="5" max="200"><span class="num"><input type="number" data-min="1" data-max="1000"><i>%</i></span></div>
+        <div class="row"><label data-i18n="cover.opacity">不透明度</label><input type="range" id="cvOpacity" min="0" max="100"><span class="num"><input type="number" data-min="0" data-max="100"><i>%</i></span></div>
+      </div>
+      <div class="sep"></div>
+      <h4 data-i18n="cover.export">导出</h4>
+      <div class="row"><label data-i18n="cover.format">格式</label><div class="seg-switch" id="cvFmt"><button data-fmt="jpg" class="on">JPG</button><button data-fmt="png">PNG</button></div></div>
+      <div class="cv-btns"><button class="btn primary" id="cvExport" data-i18n="cover.exportOne">导出当前比例</button><button class="btn" id="cvExportBoth" data-i18n="cover.exportBoth">两种比例都导出</button></div>
+      <p class="note" data-i18n="cover.exportNote">16:9 导出 1920×1080，4:3 导出 1440×1080，和画面上看到的一模一样。项目里也会留一份，以后自动发布用。YouTube 的封面要小于 2 MB。</p>
     </div>
 
     <!-- Export -->
@@ -576,6 +663,7 @@
   <div class="modal-box wide">
     <div class="modal-head"><span data-i18n="exact.title">精确预览（与导出完全一致）</span><button class="btn icon" data-close>✕</button></div>
     <div class="exact-wrap"><img id="exactImg" alt=""><div class="spinner" id="exactSpin"></div></div>
+    <div class="modal-foot"><span class="hint" data-i18n="exact.saveHint">保存的是原视频完整画质的 PNG</span><button class="btn" id="btnExactSave" data-i18n="exact.save">下载这张图（带字幕）</button></div>
   </div>
 </div>
 
@@ -693,5 +781,6 @@
 <script src="vlog.js"></script>
 <script src="review.js"></script>
 <script src="proofread.js"></script>
+<script src="cover.js"></script>
 </body>
 </html>

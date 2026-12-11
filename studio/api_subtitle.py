@@ -24,7 +24,7 @@ from .i18n import AppError, req_lang
 from .jobs import JOBS, new_job, run_job
 from .media import needs_proxy, probe, qsv_available
 from .projects import (STYLES_FILE, WORK, cues_objs, default_style, load_project, load_styles, media_path,
-                       out_name, pdir, save_project, sub_lang, task_proxy)
+                       en_first, out_name, pdir, save_project, sub_lang, task_proxy)
 
 router = APIRouter()
 
@@ -108,6 +108,19 @@ def clean_ranges(rs, dur: float) -> list[list[float]]:
     return sorted(out)
 
 
+def clean_points(xs, dur: float) -> list[float]:
+    """Split points on the timeline (seconds inside the video), sorted, without repeats."""
+    out = set()
+    for x in (xs or [])[:5000]:
+        try:
+            v = float(x)
+        except (TypeError, ValueError):
+            continue
+        if 0 < v < dur:
+            out.add(round(v, 4))
+    return sorted(out)
+
+
 def clean_cue(c: dict, old: list[dict]) -> dict:
     """One subtitle line from the editor. English (en, and en_from = the Chinese it was translated from) is kept
     when the editor sends it; a line the editor sends without the en key keeps the saved translation of the same
@@ -134,6 +147,7 @@ async def api_save(pid: str, request: Request):
         p["edit"] = {"cuts": clean_ranges(e.get("cuts"), dur),
                      "pause": dict(e.get("pause") or {}),
                      "removed": clean_ranges(e.get("removed"), dur),
+                     "splits": clean_points(e.get("splits"), dur),   # split points (marks only; cuts are "cuts")
                      # edit suggestions (review.py) the person chose to ignore
                      "ignored": [str(x)[:20] for x in (e.get("ignored") or [])][:5000]}
     if "audio" in body:   # re-recorded lines, voice-over, muted ranges (audio.py)
@@ -203,7 +217,7 @@ def api_srt(pid: str, request: Request, timeline: str = "cut"):
         name = out_name(p, cut_suffix(True, req_lang(request)) + ".srt")
     with tempfile.NamedTemporaryFile(suffix=".srt", delete=False) as f:
         tmp = Path(f.name)
-    core.write_srt(cues, tmp, sub_lang(p))
+    core.write_srt(cues, tmp, sub_lang(p), en_first(p))
     data = tmp.read_bytes()
     tmp.unlink()
     return Response(data, media_type="application/x-subrip",
@@ -255,6 +269,38 @@ async def api_frame(pid: str, request: Request):
     if r.returncode != 0 or not r.stdout:
         raise HTTPException(500, r.stderr.decode("utf-8", "replace")[-500:])
     return Response(r.stdout, media_type="image/jpeg")
+
+
+def render_still(pid: str, p: dict, t: float, subs: bool = False) -> tuple[bytes, float]:
+    """One frame of the original at full size as PNG bytes, and the time its frame starts. t is just before the
+    frame's start (the seek keeps the first frame at or after it); subs draws the subtitle on screen into it, as the
+    export does. Used by "save this frame" and the cover maker (api_cover.py)."""
+    t = min(max(0.0, t), max(0.0, float(p["meta"]["duration"]) - 0.001))
+    fps = project_fps(p)
+    at = round(t * fps + 0.25) / fps if fps else t   # start of the frame asked for: picks its subtitle, names the file
+    vf = "setpts=PTS-STARTPTS"
+    with tempfile.TemporaryDirectory() as td:
+        if subs:
+            cues = [core.Cue(0, 30, c.text, c.en) for c in cues_objs(p) if c.start <= at + 1e-3 < c.end]
+            core.write_ass(cues, Path(td) / "f.ass", (p["meta"]["w"], p["meta"]["h"]), p["style"])
+            vf += ",ass=f.ass"
+        r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.4f}", "-i", str((pdir(pid) / p["source"]).resolve()),
+                            "-frames:v", "1", "-vf", vf + ",format=rgb24", "-f", "image2pipe", "-c:v", "png", "-"],
+                           cwd=td, capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        raise HTTPException(500, r.stderr.decode("utf-8", "replace")[-500:])
+    return r.stdout, at
+
+
+@router.get("/api/projects/{pid}/still")
+def api_still(pid: str, request: Request, t: float, subs: int = 0):
+    """One frame of the original at full size as a PNG download, e.g. for a cover (see render_still)."""
+    p = load_project(pid)
+    png, at = render_still(pid, p, t, bool(subs))
+    m, s = divmod(at, 60)
+    tag = "帧" if req_lang(request) == "zh" else "frame"
+    name = out_name(p, f"_{tag}_{int(m):02d}-{s:05.2f}.png")
+    return Response(png, media_type="image/png", headers={"Content-Disposition": _disposition(name)})
 
 
 @router.get("/api/hotwords")
