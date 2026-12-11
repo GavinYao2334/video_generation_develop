@@ -190,6 +190,7 @@ async function openProject(pid, pendingJob = null) {
   state.edit.pause.override = { ...(state.edit.pause.override || {}) };
   state.audio = { takes: (p.audio && p.audio.takes) || [], mutes: (p.audio && p.audio.mutes) || [] };
   coverReset();   // cover.js: this project's cover loads when its tab opens
+  pubReset();     // publish.js: likewise its title and description
   state.sel = new Set();
   state.range = { a: null, b: null };
   state.preview = null;
@@ -1598,6 +1599,7 @@ $$(".tab").forEach((t) => (t.onclick = () => {
   $$(".panel").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== t.dataset.tab));
   if (t.dataset.tab === "clip") renderClip();
   if ((t.dataset.tab === "cover") !== CV.on) coverShow(t.dataset.tab === "cover");   // cover.js
+  if (t.dataset.tab === "publish") pubShow();   // publish.js
 }));
 $$("[data-close]").forEach((b) => (b.onclick = () => b.closest(".modal").classList.add("hidden")));
 $$(".modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.classList.add("hidden"); }));
@@ -1613,7 +1615,7 @@ $("#btnHotSave").onclick = async () => {
   $("#hotModal").classList.add("hidden");
   toast(tr("toast.saved"));
 };
-$("#goHome").onclick = async () => { if (state.project) { await saveNow(); await coverFlush(); } showHome(); };
+$("#goHome").onclick = async () => { if (state.project) { await saveNow(); await coverFlush(); await pubFlush(); } showHome(); };
 
 // Settings: interface language. Switching saves pending edits and reloads, so every text is rebuilt in the new language.
 $("#langSelect").innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");

@@ -4,7 +4,8 @@ The page draws the cover itself (a canvas), so what you see is exactly the file 
 - cover.json in the project folder: the design (background frame, text and picture layers, where each sits per ratio);
 - cover/ in the project folder: the frames used (f_*.png, from the original video at full size), the pictures
   dropped in (i_*.*), and the last export of each ratio (export_16x9.jpg / export_4x3.png ...), ready for publishing.
-Also the font list for the cover maker (studio/fonts.py) and the files of the app's own fonts."""
+Also the font list for the cover maker (studio/fonts.py), the files of the app's own fonts, and the text templates
+(cover_styles.json in the app folder, shared by all projects)."""
 from __future__ import annotations
 
 import io
@@ -18,6 +19,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
 from .api_subtitle import render_still
+from .config import ROOT
 from .fonts import FONT_DIR, font_file, list_fonts
 from .i18n import AppError
 from .projects import load_project, pdir
@@ -141,3 +143,84 @@ async def api_cover_export(pid: str, request: Request, ratio: str, fmt: str = "j
         old.unlink(missing_ok=True)
     (d / f"export_{ratio}.{fmt}").write_bytes(raw)
     return {"name": f"export_{ratio}.{fmt}"}
+
+
+# ---------------------------------------------------------------------------
+# Text templates: a text's look saved under a name (font, size, colours, outline / box, shadow, spacing, alignment,
+# and where it sits in each ratio), for every project. cover_styles.json in the app folder, like styles.json for
+# subtitles: the user's own, not in git.
+# ---------------------------------------------------------------------------
+STYLE_FILE = ROOT / "cover_styles.json"
+STYLE_MAX = 200
+NUM = (int, float)
+STYLE_KEYS = {"font": str, "size": NUM, "bold": bool, "color": str, "outline": NUM, "outline_color": str,
+              "shadow": NUM, "shadow_color": str, "box": bool, "box_color": str, "box_alpha": NUM, "spacing": NUM,
+              "line": NUM, "align": str}
+_STYLE_LOCK = threading.Lock()
+
+
+def load_cover_styles() -> dict:
+    try:
+        d = json.loads(STYLE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _style_name(name: str) -> str:
+    name = " ".join(name.split())
+    if not 1 <= len(name) <= 40 or "/" in name or "\\" in name:
+        raise AppError("coverStyle.badName")
+    return name
+
+
+def _clean_style(body) -> dict:
+    """Only the look (no text, no id), each value of the right type; positions as {ratio: {x, y}}."""
+    if not isinstance(body, dict):
+        raise AppError("cover.bad")
+    st = {}
+    for k, typ in STYLE_KEYS.items():
+        v = body.get(k)
+        if isinstance(v, typ) and not (typ is NUM and isinstance(v, bool)):
+            st[k] = v[:80] if isinstance(v, str) else v
+    if "font" not in st or "size" not in st:
+        raise AppError("cover.bad")
+    at = body.get("at")
+    if isinstance(at, dict):
+        st["at"] = {r: {"x": float(p["x"]), "y": float(p["y"])} for r, p in at.items()
+                    if r in ("16:9", "4:3") and isinstance(p, dict) and all(isinstance(p.get(c), NUM) for c in "xy")}
+    return st
+
+
+def _write_styles(d: dict) -> None:
+    tmp = STYLE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(STYLE_FILE)
+
+
+@router.get("/api/cover-styles")
+def api_cover_styles():
+    return {"styles": load_cover_styles()}
+
+
+@router.put("/api/cover-styles/{name}")
+async def api_cover_style_save(name: str, request: Request):
+    """Save (or overwrite) a template under a name."""
+    name = _style_name(name)
+    st = _clean_style(await request.json())
+    with _STYLE_LOCK:
+        d = load_cover_styles()
+        if name not in d and len(d) >= STYLE_MAX:
+            raise AppError("coverStyle.tooMany", n=STYLE_MAX)
+        d[name] = st
+        _write_styles(d)
+    return {"styles": d}
+
+
+@router.delete("/api/cover-styles/{name}")
+def api_cover_style_delete(name: str):
+    with _STYLE_LOCK:
+        d = load_cover_styles()
+        d.pop(" ".join(name.split()), None)
+        _write_styles(d)
+    return {"styles": d}

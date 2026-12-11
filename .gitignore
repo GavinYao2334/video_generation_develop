@@ -13,6 +13,7 @@ fonts/
 hotwords.txt
 corrections.txt
 styles.json
+cover_styles.json
 config.toml
 
 # 本地文档（开发计划、教程、学习笔记）与编辑器配置

@@ -87,10 +87,17 @@ On first start the recognition model is downloaded automatically (about 2 GB, st
 6. **Cover** (optional): on the **Cover** tab, make a cover for the video in 16:9 and 4:3. The cover button on the tool bar opens it with the frame on screen as the background.
    - **The picture**: while the tab is open, the seek bar under it still moves the playhead and a small picture in the panel shows that frame (step with `,` `.`). Click **Use this frame as the background**, or add the frame as a picture. Frames come from the original video at full quality. A vertical frame sits in the middle with a blurred copy (or a solid color) filling the sides; drag or resize it, or click **Fill** / **Show all**.
    - **Text**: **Add text**, type it (Enter for a new line), then font (the Chinese and English fonts on your computer, plus any `.ttf` / `.otf` you put into the `fonts` folder), size, bold, color, alignment, letter and line spacing, outline or box, shadow and its color: the same as subtitles, and **Use the subtitle style** copies them over. Sizes and percentages can be typed or dragged.
+   - **Text templates**: once a text looks right, click **Save as template** and name it: font, size, colors, outline or box, shadow, spacing, alignment and position are saved, for every project. Pick a template and the selected text takes that look; **Add text** then uses it too, in the same place, so next time you only type the words.
    - **Pictures**: drag PNG / JPG files from your computer onto the cover (a transparent PNG stays transparent), or use **Add picture**; set the size and opacity.
    - On the cover, drag to move and drag a corner to resize; things snap to the center lines. Double-click text to edit it. Arrow keys nudge (Shift: 10 pixels), `Delete` removes, `Ctrl+Z` / `Ctrl+Y` undo and redo. Layers can be reordered, duplicated and deleted. The cut keys do nothing on this tab, so nothing gets cut out of sight.
    - **16:9 / 4:3**: switch at the top. Each ratio keeps its own positions (the first time, they're carried over from the other ratio and kept inside); sizes and styles are shared. Export this ratio or both, as JPG or PNG: 1920×1080 and 1440×1080, exactly what you see. A copy stays in the project for publishing later. YouTube covers must be under 2 MB.
-7. **Export**, on the **Export** tab:
+7. **Title** (optional): on the **Title** tab, the text model reads the subtitles left in the cut and writes the title and description (each ask costs a little; the tab shows roughly how much).
+   - **Bilibili / YouTube**: switch at the top; each keeps its own version. YouTube titles and descriptions come in Chinese and English: the English is written for viewers who don't read Chinese, not word for word.
+   - **Write 5 titles** gives five from different angles; click one to use it, or edit it. **5 more** adds new ones on top, different from the earlier ones.
+   - **Write the description** sums up the main content, in the video's order.
+   - Each has an optional request box to steer it (for example: put a place name in the title, keep it light, under 150 words); left empty, the defaults apply.
+   - Everything is saved in the project as you type, for publishing later; **Copy** puts it on the clipboard. For YouTube, copy each language, or both together (the title as “中文 | English”, the description Chinese first). The counters show each platform's limits (Bilibili 80 / 2000 characters, YouTube 100 / 5000).
+8. **Export**, on the **Export** tab:
    - **Download SRT**: just the subtitle file. If you made cuts, it asks which version: **Final cut** (only the kept lines, timed to the cut video, to go with the exported video) or **Original** (every line, timed to the original video).
    - **Export video**: check “Burn subtitles into the video” for a finished video; uncheck it to export only the rough cut.
    - **Fast** mode uses Intel integrated-graphics hardware encoding and falls back to the CPU if there's none. **High quality** always encodes on the CPU: slower, but better quality.
@@ -351,10 +358,17 @@ py -m venv .venv
 6. **封面**（可选）：在“封面”页给视频做 16:9 和 4:3 的封面。点工具栏上的封面按钮，会直接打开这一页，用当前这一帧当背景。
    - **画面**：这一页开着时，下面的进度条照样能拖，面板里的小图显示播放位置的那一帧（`,` `.` 逐帧挑）。点 **用这一帧作背景**，或者把这一帧加成一张图片。帧取自原视频，完整画质。竖屏的画面放在中间，两边用模糊的同一画面（或纯色）填满；画面可以拖动、缩放，也可以点 **铺满** / **完整显示**。
    - **文字**：点 **加文字**，输入文字（回车换行），再选字体（电脑里的中文、英文字体，再加上放进 `fonts` 文件夹的 `.ttf` / `.otf`）、字号、加粗、颜色、对齐、字间距、行距、描边或底框、阴影和阴影颜色：和字幕一样，点 **套用字幕的样式** 一键照搬。字号和百分比可以输入也可以拖。
+   - **文字模板**：一段文字调好后，点 **存为模板** 起个名字：字体、字号、颜色、描边或底框、阴影、间距、对齐和位置都存下来，所有项目都能用。选一个模板，选中的文字就换成这个样子；之后点 **加文字** 也直接用它，位置也一样，下次只要输入文字。
    - **图片**：把电脑里的 PNG / JPG 直接拖到封面上（透明背景的 PNG 保持透明），或者点 **加图片**；可以调大小和不透明度。
    - 在封面上拖动来移动，拖四个角放大缩小，靠近中线自动对齐；双击文字直接改字。方向键微调（按住 Shift 一次 10 像素），`Delete` 删除，`Ctrl+Z` / `Ctrl+Y` 撤销和重做。图层可以调上下、复制、删除。这一页里剪辑的快捷键不起作用，不会在看不见视频时误剪。
    - **16:9 / 4:3**：在最上面切换。两种比例的位置各存一份（第一次切过去时，按另一种比例的位置推算并放进画面里），大小和样式共用。可以导出当前比例或两种都导出，JPG 或 PNG：1920×1080 和 1440×1080，和看到的一模一样。项目里也会留一份，以后自动发布用。YouTube 的封面要小于 2 MB。
-7. **导出**：
+7. **标题**（可选）：在“标题”页，大模型读剪辑后保留的字幕，写标题和简介（每次会产生少量费用，页面上写着大概多少）。
+   - **B 站 / YouTube**：在最上面切换，各存一份。YouTube 的标题和简介都有中文、英文两份：英文是写给不懂中文的观众看的，不是逐字翻译。
+   - **生成 5 个标题**：给出 5 个不同角度的标题，点一个就用它，也可以直接改。**再来 5 个** 会在上面加 5 个新的，不和之前的重复。
+   - **生成简介**：按视频的先后顺序概括主要内容。
+   - 两个都有一个可以不填的“要求”框，用来框定内容（比如：标题里带上地名、语气轻松一点、简介 150 字以内）；不填就按默认的写。
+   - 写好的会边改边自动保存在项目里，以后自动发布时用；**复制** 可以直接粘贴到投稿页面。YouTube 可以分别复制中文、英文，也可以复制中英合并的（标题是“中文 | English”，简介中文在前）。字数按各平台的上限提示（B 站标题 80、简介 2000；YouTube 标题 100、简介 5000）。
+8. **导出**：
    - **下载 SRT**：只要字幕文件。有剪辑时会问你要哪个版本：**成片字幕**（只有留下的句子，时间对齐剪好的视频，和导出的视频配套）或**原片字幕**（全部句子，时间对齐原视频）。
    - **导出视频**：勾选“把字幕烧录进画面”得到带字幕的成片；不勾选就只导出粗剪后的视频。
    - **快速** 模式用英特尔核显硬件编码，速度很快；电脑没有英特尔核显时会自动改用 CPU 编码。**高画质** 模式始终用 CPU 编码，更慢，但画质更好。

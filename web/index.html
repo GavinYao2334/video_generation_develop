@@ -358,6 +358,7 @@
       <button class="tab" data-tab="clip" data-i18n="tab.clip">剪辑</button>
       <button class="tab" data-tab="style" data-i18n="tab.style">样式</button>
       <button class="tab" data-tab="cover" data-i18n="tab.cover">封面</button>
+      <button class="tab" data-tab="publish" data-i18n="tab.publish">标题</button>
       <button class="tab" data-tab="export" data-i18n="tab.export">导出</button>
     </nav>
 
@@ -593,6 +594,11 @@
       <div class="cv-props hidden" id="cvTextProps">
         <div class="sep"></div>
         <h4 data-i18n="cover.textProps">选中的文字</h4>
+        <div class="row"><label data-i18n="cover.tpl">文字模板</label><select id="cvTpl"></select></div>
+        <div class="row"><span></span><div class="cv-btns">
+          <button class="btn small" id="cvTplSave" data-i18n="cover.tplSave">存为模板</button>
+          <button class="btn small ghost" id="cvTplDel" data-i18n="cover.tplDel">删除这个模板</button></div></div>
+        <p class="hint" data-i18n="cover.tplNote">选一个模板，选中的文字就换成它的字体、字号、颜色、描边、阴影等设置；之后点“加文字”也直接用这个模板，位置也一样。把一段文字调好后点“存为模板”起个名字，所有项目都能用。</p>
         <textarea id="cvText" rows="2" data-i18n-placeholder="cover.textPh" placeholder="输入封面上的文字，回车换行"></textarea>
         <div class="row"><label data-i18n="style.font">字体</label><select id="cvFont"></select></div>
         <p class="hint" id="cvFontNote"></p>
@@ -622,6 +628,63 @@
       <div class="row"><label data-i18n="cover.format">格式</label><div class="seg-switch" id="cvFmt"><button data-fmt="jpg" class="on">JPG</button><button data-fmt="png">PNG</button></div></div>
       <div class="cv-btns"><button class="btn primary" id="cvExport" data-i18n="cover.exportOne">导出当前比例</button><button class="btn" id="cvExportBoth" data-i18n="cover.exportBoth">两种比例都导出</button></div>
       <p class="note" data-i18n="cover.exportNote">16:9 导出 1920×1080，4:3 导出 1440×1080，和画面上看到的一模一样。项目里也会留一份，以后自动发布用。YouTube 的封面要小于 2 MB。</p>
+    </div>
+
+    <!-- Titles and descriptions (publish.js): a Bilibili version and a YouTube version (Chinese and English),
+         written by the text model from the subtitles left in the cut -->
+    <div class="panel hidden" data-panel="publish">
+      <div class="row"><label data-i18n="pub.platform">平台</label>
+        <div class="seg-switch" id="pubPlatform"><button data-p="bili" class="on" data-i18n="pub.bili">B 站</button><button data-p="yt">YouTube</button></div></div>
+      <p class="note" data-i18n="pub.note">标题和简介由大模型读字幕来写（只用剪辑后保留的部分），每次会产生少量费用。B 站和 YouTube 各有一份。写好的可以直接改，会自动保存在项目里，以后自动发布时用。</p>
+      <p class="hint" id="pubEst"></p>
+
+      <div class="pub-form" id="pubBili">
+        <h4 data-i18n="pub.titleH">标题</h4>
+        <textarea id="pubTitlePrompt" rows="2" data-i18n-placeholder="pub.titlePromptPh" placeholder="要求（可不填），比如：突出慢生活的感觉；标题里带上“大理”；语气轻松一点"></textarea>
+        <div class="cv-btns"><button class="btn primary small" id="pubGenTitles" data-i18n="pub.genTitles">生成 5 个标题</button>
+          <button class="btn small ghost hidden" id="pubClear" data-i18n="pub.clear">清空候选</button></div>
+        <div class="pub-cands" id="pubCands"></div>
+        <label class="pub-label" for="pubTitle" data-i18n="pub.chosen">用这个标题（点上面的候选，或者自己写）</label>
+        <div class="pub-line"><input type="text" id="pubTitle" maxlength="100" data-i18n-placeholder="pub.titlePh" placeholder="视频标题">
+          <button class="btn small ghost" data-copy="#pubTitle" data-i18n="pub.copy">复制</button></div>
+        <span class="pub-count" id="pubTitleCount"></span>
+        <div class="sep"></div>
+        <h4 data-i18n="pub.descH">简介</h4>
+        <textarea id="pubDescPrompt" rows="2" data-i18n-placeholder="pub.descPromptPh" placeholder="要求（可不填），比如：分成几个小段，每段一个小标题；最后写上拍摄地点；150 字以内"></textarea>
+        <div class="cv-btns"><button class="btn primary small" id="pubGenDesc" data-i18n="pub.genDesc">生成简介</button></div>
+        <textarea id="pubDesc" rows="10" maxlength="5000" data-i18n-placeholder="pub.descPh" placeholder="简介写在这里：点“生成简介”，或者自己写"></textarea>
+        <div class="pub-line"><span class="pub-count" id="pubDescCount"></span>
+          <button class="btn small ghost" data-copy="#pubDesc" data-i18n="pub.copy">复制</button></div>
+      </div>
+
+      <div class="pub-form hidden" id="pubYt">
+        <p class="hint" data-i18n="pub.ytNote">YouTube 的标题和简介都有中文、英文两份。英文是写给不懂中文的观众看的，不是逐字翻译。可以分别复制，也可以复制中英合并的（标题是“中文 | English”，简介中文在前、英文在后）。</p>
+        <h4 data-i18n="pub.titleH">标题</h4>
+        <textarea id="ytTitlePrompt" rows="2" data-i18n-placeholder="pub.ytTitlePromptPh" placeholder="要求（可不填），比如：英文标题突出 slow living；带上 Dali；语气轻松一点"></textarea>
+        <div class="cv-btns"><button class="btn primary small" id="ytGenTitles" data-i18n="pub.genTitlesYt">生成 5 组标题（中英）</button>
+          <button class="btn small ghost hidden" id="ytClear" data-i18n="pub.clear">清空候选</button></div>
+        <div class="pub-cands" id="ytCands"></div>
+        <label class="pub-label" data-i18n="pub.ytChosen">用这组标题（点上面的候选，或者自己写）</label>
+        <div class="pub-line"><span class="pub-tag">中</span><input type="text" id="ytTitleZh" maxlength="100" data-i18n-placeholder="pub.titleZhPh" placeholder="中文标题">
+          <button class="btn small ghost" data-copy="#ytTitleZh" data-i18n="pub.copy">复制</button></div>
+        <div class="pub-line"><span class="pub-tag">EN</span><input type="text" id="ytTitleEn" maxlength="100" data-i18n-placeholder="pub.titleEnPh" placeholder="英文标题">
+          <button class="btn small ghost" data-copy="#ytTitleEn" data-i18n="pub.copy">复制</button></div>
+        <div class="pub-line"><span class="pub-count" id="ytTitleCount"></span>
+          <button class="btn small ghost" id="ytCopyTitleBoth" data-i18n="pub.copyBoth">复制中英合并</button></div>
+        <div class="sep"></div>
+        <h4 data-i18n="pub.descH">简介</h4>
+        <textarea id="ytDescPrompt" rows="2" data-i18n-placeholder="pub.ytDescPromptPh" placeholder="要求（可不填），比如：英文简介开头先说大理在哪里；中文 150 字以内"></textarea>
+        <div class="cv-btns"><button class="btn primary small" id="ytGenDesc" data-i18n="pub.genDescYt">生成简介（中英）</button></div>
+        <label class="pub-label" for="ytDescZh" data-i18n="pub.descZh">中文简介</label>
+        <textarea id="ytDescZh" rows="8" maxlength="5000" data-i18n-placeholder="pub.descPh" placeholder="简介写在这里：点“生成简介”，或者自己写"></textarea>
+        <label class="pub-label" for="ytDescEn" data-i18n="pub.descEn">英文简介</label>
+        <textarea id="ytDescEn" rows="8" maxlength="5000" data-i18n-placeholder="pub.descEnPh" placeholder="英文简介"></textarea>
+        <div class="pub-line"><span class="pub-count" id="ytDescCount"></span>
+          <button class="btn small ghost" data-copy="#ytDescZh" data-i18n="pub.copyZh">复制中文</button>
+          <button class="btn small ghost" data-copy="#ytDescEn" data-i18n="pub.copyEn">复制英文</button>
+          <button class="btn small ghost" id="ytCopyDescBoth" data-i18n="pub.copyBoth">复制中英合并</button></div>
+      </div>
+      <p class="hint" id="pubStatus"></p>
     </div>
 
     <!-- Export -->
@@ -782,5 +845,6 @@
 <script src="review.js"></script>
 <script src="proofread.js"></script>
 <script src="cover.js"></script>
+<script src="publish.js"></script>
 </body>
 </html>

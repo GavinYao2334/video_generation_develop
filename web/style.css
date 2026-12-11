@@ -141,6 +141,27 @@ body {
 .cv-layer .cv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .cv-props { display: flex; flex-direction: column; gap: 10px; }
 .cv-props textarea { width: 100%; resize: vertical; font-size: 14px; }
+/* Title tab (publish.js) */
+.panel[data-panel=publish] > *, .pub-form > * { flex: none; }   /* the panel scrolls; its boxes keep their height */
+.pub-form { display: flex; flex-direction: column; gap: 10px; }
+.panel[data-panel=publish] textarea { width: 100%; resize: vertical; font-size: 13px; }
+#pubDesc { font-size: 14px; line-height: 1.6; }
+.pub-cands { display: flex; flex-direction: column; gap: 4px; }
+.pub-cand { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.pub-cand:hover { background: var(--bg); }
+.pub-cand.on { border-color: var(--accent); background: var(--bg); }
+.pub-cand-t { flex: 1; min-width: 0; font-size: 14px; }
+.pub-cand-t small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
+.pub-tag { flex: none; width: 24px; text-align: center; font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 1px 0; }
+.pub-cand i { font-style: normal; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.pub-cand i.pub-new { color: var(--accent); }
+.pub-label { font-size: 12px; color: var(--dim); }
+.pub-line { display: flex; align-items: center; gap: 6px; }
+.pub-line input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 6px 8px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; }
+.pub-line .pub-count { flex: 1; }
+.pub-count { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.pub-count.warn { color: #e5a03a; }
 .overlay { position: absolute; pointer-events: none; overflow: hidden; }
 .sub-wrap { position: absolute; text-align: center; }
 .sub-line { white-space: pre-wrap; -webkit-box-decoration-break: clone; box-decoration-break: clone; }

@@ -215,6 +215,12 @@ MESSAGES = {
     "cover.tooBig": {"zh": "文件太大了", "en": "The file is too big"},
     "cover.bad": {"zh": "封面数据有误", "en": "The cover data is malformed"},
     "cover.noFile": {"zh": "找不到这个文件", "en": "File not found"},
+    "coverStyle.badName": {"zh": "模板名要 1～40 个字，不能有 / 和 \\",
+                            "en": "A template name needs 1 to 40 characters, without / or \\"},
+    "coverStyle.tooMany": {"zh": "模板最多 {n} 个，先删掉一些", "en": "At most {n} templates; delete some first"},
+    # Title and description (publish.py)
+    "publish.busy": {"zh": "上一次还在生成，请稍等", "en": "The previous one is still being written; please wait"},
+    "publish.badPlatform": {"zh": "只支持 B 站和 YouTube", "en": "Only Bilibili and YouTube are supported"},
     # Output file name suffixes
     "file.cut": {"zh": "_粗剪", "en": "_cut"},
     "file.burn": {"zh": "_字幕", "en": "_subtitled"},

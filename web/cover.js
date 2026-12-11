@@ -18,7 +18,7 @@ const CV = {
   imgs: new Map(),                                 // file name -> Image
   undo: [], redo: [], last: { key: "", t: 0 },     // undo snapshots; edits to one field in a row make one step
   on: false, k: 1, drag: null, guide: null, dirty: false, saveTimer: 0, raf: 0,
-  fonts: null, fontReady: new Set(),
+  fonts: null, fontReady: new Set(), tpls: null,      // tpls: text templates by name (cover_styles.json)
 };
 const cvCanvas = $("#cvCanvas"), cvCtx = cvCanvas.getContext("2d");
 const cvMeasure = document.createElement("canvas").getContext("2d");
@@ -34,6 +34,7 @@ function cvNewText() {
     color: "#ffffff", outline: 0.12, outline_color: "#000000", shadow: 0.04, shadow_color: "#000000",
     box: false, box_color: "#000000", box_alpha: 64, spacing: 0, line: 1.15, align: "center",
     at: { [CV.ratio]: { x: W / 2, y: H * 0.75 } },
+    ...cvTplNew(),
   };
 }
 function cvId() { return "l" + Math.random().toString(36).slice(2, 9); }
@@ -67,7 +68,7 @@ function cvLoad() {
   const pid = state.project.id;
   if (CV.loading && CV.loading.pid === pid) return CV.loading;
   const job = (async () => {
-    const [d] = await Promise.all([api(`/api/projects/${pid}/cover`), cvLoadFonts()]);
+    const [d] = await Promise.all([api(`/api/projects/${pid}/cover`), cvLoadFonts(), cvLoadTpls()]);
     if (!state.project || state.project.id !== pid) return;
     CV.pid = pid;
     CV.doc = d.cover || cvNewDoc();
@@ -512,6 +513,7 @@ function cvPanel() {
   $("#cvLayers").innerHTML = rows.join("") || `<p class="hint">${esc(tr("cover.noLayers"))}</p>`;
   const sel = CV.sel && cvLayer(CV.sel);
   $("#cvTextProps").classList.toggle("hidden", !(sel && sel.type === "text"));
+  if (sel && sel.type === "text") cvTplList();
   $("#cvImageProps").classList.toggle("hidden", !(sel && sel.type === "image"));
   cvPanelValues();
 }
@@ -542,6 +544,7 @@ function cvPanelValues() {
   $$(".cv-box-off").forEach((e) => e.classList.toggle("hidden", !!o.box));
   $("#cvLblOutline").textContent = tr(o.box ? "style.boxPad" : "style.outline");
   for (const [id, f] of Object.entries(cvTextFields)) cvNums[id](f.get(o));
+  cvTplSync(o);
 }
 // Text sliders: [read, write] between the layer and the number shown (size in px of the 1080-high cover, else %)
 const cvTextFields = {
@@ -562,6 +565,7 @@ function cvEdit(key, fn) {
   cvSnap(key);
   fn(o);
   cvChanged();
+  if (o.type === "text" && key !== "text") cvTplSync(o);
 }
 for (const [id, f] of Object.entries(cvTextFields)) cvNums[id] = linkNum($("#" + id), (v) => cvEdit(id, (o) => f.set(o, v)));
 cvNums.cvImgSize = linkNum($("#cvImgSize"), (v) => cvEdit("imgSize", (o) => (o.scale = v / 100)));
@@ -593,6 +597,84 @@ $("#cvFromSubs").onclick = () => {
     box: !!s.box, box_color: s.box_color || "#000000", box_alpha: s.box_alpha ?? 128, spacing: s.spacing || 0,
   }));
   cvPanelValues();
+};
+
+// ---------------------------------------------------------------------------
+// Text templates: a text's look under a name, for every project (api_cover.py keeps them in cover_styles.json).
+// Picking one gives the selected text that look; "Add text" then uses it too, and puts the text where the template's
+// text sat. A text shows the template its look matches; change a setting and it shows "custom" again.
+// ---------------------------------------------------------------------------
+const CV_LOOK = ["font", "size", "bold", "color", "outline", "outline_color", "shadow", "shadow_color", "box", "box_color",
+  "box_alpha", "spacing", "line", "align"];
+async function cvLoadTpls() {
+  if (!CV.tpls) CV.tpls = (await api("/api/cover-styles")).styles;
+}
+function cvLook(o) { return Object.fromEntries(CV_LOOK.filter((k) => o[k] !== undefined).map((k) => [k, o[k]])); }
+/** The template new text uses: the last one picked or saved, if it still exists */
+function cvTplCurrent() {
+  const n = localStorage.getItem("cvTpl");
+  return n && CV.tpls && CV.tpls[n] ? n : "";
+}
+/** Look and position for a new text (cvNewText): from the current template, if any */
+function cvTplNew() {
+  const n = cvTplCurrent();
+  if (!n) return {};
+  const t = CV.tpls[n], at = JSON.parse(JSON.stringify(t.at || {}));
+  if (!at[CV.ratio]) {   // saved in the other ratio only: same offset from the centre
+    const [W, H] = CV_SIZE[CV.ratio], from = Object.keys(at).find((k) => k in CV_SIZE);
+    at[CV.ratio] = from ? { x: at[from].x + (W - CV_SIZE[from][0]) / 2, y: at[from].y } : { x: W / 2, y: H * 0.75 };
+  }
+  return { ...cvLook(t), at };
+}
+/** Which template a text's look matches ("" = none) */
+function cvTplMatch(o) {
+  if (!CV.tpls) return "";
+  const same = (t) => CV_LOOK.every((k) => t[k] === undefined ||
+    (typeof t[k] === "number" ? Math.abs(t[k] - o[k]) < 1e-6 : t[k] === o[k]));
+  const cur = cvTplCurrent();
+  if (cur && same(CV.tpls[cur])) return cur;
+  return Object.keys(CV.tpls).find((n) => same(CV.tpls[n])) || "";
+}
+function cvTplList() {
+  $("#cvTpl").innerHTML = `<option value="">${esc(tr("cover.tplCustom"))}</option>` +
+    Object.keys(CV.tpls || {}).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+}
+function cvTplSync(o) {
+  $("#cvTpl").value = cvTplMatch(o);
+  $("#cvTplDel").disabled = !$("#cvTpl").value;
+}
+$("#cvTpl").onchange = (e) => {
+  const n = e.target.value;
+  if (n) localStorage.setItem("cvTpl", n);
+  else localStorage.removeItem("cvTpl");     // new text gets the plain default look
+  if (n) cvEdit("", (o) => Object.assign(o, cvLook(CV.tpls[n])));
+  cvPanelValues();
+};
+$("#cvTplSave").onclick = async () => {
+  const o = CV.sel && cvLayer(CV.sel);
+  if (!o || o.type !== "text") return;
+  const name = (prompt(tr("cover.tplName"), cvTplMatch(o)) || "").trim();
+  if (!name) return;
+  if (CV.tpls[name] && !confirm(tr("cover.tplOverwrite", { name }))) return;
+  try {
+    const r = await api(`/api/cover-styles/${encodeURIComponent(name)}`, { method: "PUT", json: { ...cvLook(o), at: o.at } });
+    CV.tpls = r.styles;
+    localStorage.setItem("cvTpl", name);
+    cvTplList();
+    cvTplSync(o);
+    toast(tr("cover.tplSaved", { name }));
+  } catch (err) { toast(err.message, true); }
+};
+$("#cvTplDel").onclick = async () => {
+  const n = $("#cvTpl").value;
+  if (!n || !confirm(tr("cover.tplDelConfirm", { name: n }))) return;
+  try {
+    CV.tpls = (await api(`/api/cover-styles/${encodeURIComponent(n)}`, { method: "DELETE" })).styles;
+  } catch (err) { return toast(err.message, true); }
+  if (localStorage.getItem("cvTpl") === n) localStorage.removeItem("cvTpl");
+  cvTplList();
+  const o = CV.sel && cvLayer(CV.sel);
+  if (o && o.type === "text") cvTplSync(o);
 };
 
 $$("#cvRatio button").forEach((b) => (b.onclick = () => {

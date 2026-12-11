@@ -84,14 +84,14 @@ def extract_json(text: str) -> dict:
     return json.loads(text)
 
 
-def _create(cl: OpenAI, cfg: dict, messages: list, stop: threading.Event | None):
+def _create(cl: OpenAI, cfg: dict, messages: list, stop: threading.Event | None, temperature: float = 0.2):
     """One request with retries for transient errors. Raises LLMError."""
     delay = 2.0
     for attempt in range(NET_RETRIES):
         if stop is not None and stop.is_set():
             raise LLMError("llm.stopped")
         try:
-            return cl.chat.completions.create(model=cfg["model"], messages=messages, temperature=0.2,
+            return cl.chat.completions.create(model=cfg["model"], messages=messages, temperature=temperature,
                                               extra_body=cfg["extra"] or None)
         except openai.AuthenticationError:
             raise LLMError("llm.badKey", fatal=True, provider=cfg["provider"]) from None
@@ -127,17 +127,19 @@ def _msg(e: openai.APIStatusError) -> str:
 
 def chat_json(cfg: dict, messages: list, schema: type[BaseModel], usage: Usage,
               stop: threading.Event | None = None, cl: OpenAI | None = None,
-              check: Callable[[BaseModel], str | None] | None = None, lenient: bool = False) -> BaseModel:
+              check: Callable[[BaseModel], str | None] | None = None, lenient: bool = False,
+              temperature: float = 0.2) -> BaseModel:
     """Ask for JSON matching schema. If the reply doesn't parse or validate, show the model its mistake and ask again.
     check: optional extra rule beyond the schema; returns what is wrong with the reply, or None if it is fine.
     lenient: when the retries run out and only check still complains, return the last valid reply anyway
-    (the caller shows the remaining problems to the user instead of throwing the paid answer away)."""
+    (the caller shows the remaining problems to the user instead of throwing the paid answer away).
+    temperature: low for checking and planning; higher where varied wording is the point (titles)."""
     cl = cl or client(cfg)
     msgs = list(messages)
     last = ""
     valid = None
     for _ in range(FORMAT_RETRIES + 1):
-        resp = _create(cl, cfg, msgs, stop)
+        resp = _create(cl, cfg, msgs, stop, temperature)
         u = resp.usage
         usage.add(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
         text = resp.choices[0].message.content or ""
