@@ -375,7 +375,7 @@ function toggleSplitAt(t) {
   const f = projFps(), near = f ? 0.5 / f : 0.02, L = splitPoints();
   const i = L.findIndex((x) => Math.abs(x - t) < near);
   if (i < 0 && (t < near || t > srcDur() - near)) return toast(tr("split.edge"), true);
-  snapshot();
+  snapshot(i < 0 ? "hist.splitAdd" : "hist.splitDel", { t: fmtTime(t) });
   if (i >= 0) L.splice(i, 1);
   else { L.push(t); L.sort((a, b) => a - b); }
   afterEdit();
@@ -383,7 +383,7 @@ function toggleSplitAt(t) {
 }
 function clearSplits() {
   if (!splitPoints().length) return;
-  snapshot();
+  snapshot("hist.splitClear");
   state.edit.splits = [];
   afterEdit();
   toast(tr("split.cleared"));
@@ -407,7 +407,7 @@ function trimSide(side, t = playheadEdge(), all = false) {
 function cutPiece(a, b, land) {
   const f = projFps();
   if (b - a < (f ? 0.5 / f : 0.02) || overlapLen(state.removed, a, b) >= b - a - 0.01) return toast(tr("split.nothing"), true);
-  snapshot();
+  snapshot("hist.cutPiece", { a: fmtTime(a), b: fmtTime(b) });
   const len = tlX(b) - tlX(a);   // what leaves the final cut
   state.edit.cuts = mergeRanges([...state.edit.cuts, [a, b]]);
   clearRange();

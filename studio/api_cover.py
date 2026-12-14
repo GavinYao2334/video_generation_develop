@@ -1,9 +1,11 @@
 """Cover maker (web/cover.js): a cover made from a video frame, with text and pictures on it, in 16:9 and 4:3.
 
 The page draws the cover itself (a canvas), so what you see is exactly the file you get. The server only keeps things:
-- cover.json in the project folder: the design (background frame, text and picture layers, where each sits per ratio);
+- cover.json in the project folder: the design: for each ratio its own layout (background frame, text and picture
+  layers); the shown ratio's at the top level, the other's under "layouts";
 - cover/ in the project folder: the frames used (f_*.png, from the original video at full size), the pictures
-  dropped in (i_*.*), and the last export of each ratio (export_16x9.jpg / export_4x3.png ...), ready for publishing.
+  dropped in (i_*.*), the cutouts (c_*.png, api_cutout.py), and the last export of each ratio (export_16x9.jpg /
+  export_4x3.png ...), ready for publishing.
 Also the font list for the cover maker (studio/fonts.py), the files of the app's own fonts, and the text templates
 (cover_styles.json in the app folder, shared by all projects)."""
 from __future__ import annotations
@@ -29,7 +31,7 @@ threading.Thread(target=list_fonts, daemon=True).start()   # read the font names
 
 MAX_IMAGE = 40 * 1024 * 1024       # a picture dropped onto the cover
 MAX_DOC = 2 * 1024 * 1024          # cover.json
-FILE_RE = re.compile(r"(f_\d{6}|i_[0-9a-f]{12}|export_(16x9|4x3))\.(png|jpg|webp|gif)")
+FILE_RE = re.compile(r"(f_\d{6}|[ic]_[0-9a-f]{12}|export_(16x9|4x3))\.(png|jpg|webp|gif)")
 RATIOS = {"16x9", "4x3"}
 
 
@@ -40,9 +42,14 @@ def cover_dir(pid: str):
 
 
 def _used(doc: dict) -> set[str]:
-    names = {(doc.get("bg") or {}).get("src")}
-    names |= {ly.get("src") for ly in doc.get("layers", []) if isinstance(ly, dict)}
-    return {n for n in names if n}
+    """Files any ratio's layout uses."""
+    others = doc.get("layouts")
+    names = set()
+    for lay in [doc, *(others.values() if isinstance(others, dict) else [])]:
+        if isinstance(lay, dict):
+            names.add((lay.get("bg") or {}).get("src"))
+            names |= {ly.get("src") for ly in lay.get("layers", []) if isinstance(ly, dict)}
+    return {n for n in names if isinstance(n, str) and n}
 
 
 @router.get("/api/fonts")

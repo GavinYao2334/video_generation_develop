@@ -56,3 +56,11 @@ async def api_publish_description(pid: str, request: Request):
     b = await _body(request)
     return await run_in_threadpool(PB.gen_description, pid, text_config(), str(b.get("platform") or ""),
                                    str(b.get("prompt") or ""), str(b.get("title") or ""))
+
+
+@router.post("/api/projects/{pid}/publish/translate")
+async def api_publish_translate(pid: str, request: Request):
+    """{zh, tags}: YouTube's description and tags in English, from the Chinese ones; replaces the saved ones."""
+    pdir(pid)
+    b = await _body(request)
+    return await run_in_threadpool(PB.translate_yt, pid, text_config(), str(b.get("zh") or ""), b.get("tags") or [])

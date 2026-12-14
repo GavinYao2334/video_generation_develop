@@ -62,6 +62,8 @@ py -m venv .venv
 
 This downloads PyTorch (CPU build) and other dependencies, about 1 GB, and takes a few minutes.
 
+Optional: **Cut out** in the cover maker needs two models (about 410 MB) in the `models` folder. The download links, file names and SHA-256 checksums are in [models/SOURCES.md](models/SOURCES.md). Without them everything else works.
+
 ### Starting
 
 Double-click **`启动字幕工作台.bat`**. Your browser opens <http://127.0.0.1:8765>. Close the black console window to quit.
@@ -89,20 +91,42 @@ On first start the recognition model is downloaded automatically (about 2 GB, st
    - **Text**: **Add text**, type it (Enter for a new line), then font (the Chinese and English fonts on your computer, plus any `.ttf` / `.otf` you put into the `fonts` folder), size, bold, color, alignment, letter and line spacing, outline or box, shadow and its color: the same as subtitles, and **Use the subtitle style** copies them over. Sizes and percentages can be typed or dragged.
    - **Text templates**: once a text looks right, click **Save as template** and name it: font, size, colors, outline or box, shadow, spacing, alignment and position are saved, for every project. Pick a template and the selected text takes that look; **Add text** then uses it too, in the same place, so next time you only type the words.
    - **Pictures**: drag PNG / JPG files from your computer onto the cover (a transparent PNG stays transparent), or use **Add picture**; set the size and opacity.
-   - On the cover, drag to move and drag a corner to resize; things snap to the center lines. Double-click text to edit it. Arrow keys nudge (Shift: 10 pixels), `Delete` removes, `Ctrl+Z` / `Ctrl+Y` undo and redo. Layers can be reordered, duplicated and deleted. The cut keys do nothing on this tab, so nothing gets cut out of sight.
-   - **16:9 / 4:3**: switch at the top. Each ratio keeps its own positions (the first time, they're carried over from the other ratio and kept inside); sizes and styles are shared. Export this ratio or both, as JPG or PNG: 1920×1080 and 1440×1080, exactly what you see. A copy stays in the project for publishing later. YouTube covers must be under 2 MB.
-7. **Title** (optional): on the **Title** tab, the text model reads the subtitles left in the cut and writes the title and description (each ask costs a little; the tab shows roughly how much).
-   - **Bilibili / YouTube**: switch at the top; each keeps its own version. YouTube titles and descriptions come in Chinese and English: the English is written for viewers who don't read Chinese, not word for word.
-   - **Write 5 titles** gives five from different angles; click one to use it, or edit it. **5 more** adds new ones on top, different from the earlier ones.
-   - **Write the description** sums up the main content, in the video's order.
-   - Each has an optional request box to steer it (for example: put a place name in the title, keep it light, under 150 words); left empty, the defaults apply.
-   - Everything is saved in the project as you type, for publishing later; **Copy** puts it on the clipboard. For YouTube, copy each language, or both together (the title as “中文 | English”, the description Chinese first). The counters show each platform's limits (Bilibili 80 / 2000 characters, YouTube 100 / 5000).
+   - **Cut out** (for collages): keep only the person or thing in a picture. Select a picture and click the **Cut out** button that appears under it on the cover (or double-click the picture, or click the cut-out icon in its row of the layer list). For the background, click **Cut out from the background** under its settings, or the icon in its row. **Cut out the subject** finds the main subject by itself (about 7 seconds). To keep just one of several: click on it (green dot); more clicks make it more exact; a right click (red dot) leaves a part out; or draw a box. The bright part is what's kept. You can also say it in words (for example: the man with glasses on the right): the vision model finds it and draws the box, which costs about ¥0.0015 each time; everything else runs on your computer and is free. **Finer edges** (on by default) cleans up hair and clothes for a click or box cut. **Use it** turns the picture into a transparent PNG of just that part, in exactly the same place; cut from the background, it becomes a new picture over it, so you can change the background behind it. One `Ctrl+Z` undoes it. Needs the cutout models (see the installation).
+   - On the cover, drag to move and drag a corner to resize; things snap to the center lines. Double-click text to edit it, or a picture to cut it out. Arrow keys nudge (Shift: 10 pixels), `Delete` removes, `Ctrl+Z` / `Ctrl+Y` undo and redo. Layers can be reordered, duplicated and deleted. The cut keys do nothing on this tab, so nothing gets cut out of sight.
+   - **16:9 / 4:3**: switch at the top. Each ratio has its own layout: the first time you switch, it starts as a copy of the one shown (positions moved to fit); after that the two are changed separately and don't affect each other. Export this ratio or both, as JPG or PNG: 1920×1080 and 1440×1080, exactly what you see. A copy stays in the project for publishing later. YouTube covers must be under 2 MB.
+7. **Publish** (optional): on the **Publish** tab, write the title, description and tags, then publish.
+   - **Bilibili / YouTube / Xiaohongshu**: switch at the top; each keeps its own version. The text model reads the subtitles left in the cut (each ask costs a little; the tab shows roughly how much).
+   - **Write 5 titles** gives five from different angles; click one to use it, or edit it. **5 more** adds new ones on top, different from the earlier ones. YouTube titles come in English and Chinese: the English is written for viewers who don't read Chinese, not word for word. Xiaohongshu titles are 20 characters at most.
+   - **Write the description** sums up the main content in the video's order, with tags (Bilibili) or topics (Xiaohongshu). YouTube's description is the Bilibili one translated: click **Use the Bilibili description and tags**, edit if you like, then **Translate into English (description and tags)**; English tags are added in front of the Chinese ones.
+   - Titles and descriptions have an optional request box to steer them (for example: put a place name in the title, keep it light, under 150 words); left empty, the defaults apply.
+   - Everything is saved in the project as you type; **Copy** puts it on the clipboard. For YouTube, copy each language, or both together, English first (the title as “English | 中文”). The counters show each platform's limits (Bilibili 80 / 2000 characters, YouTube 100 / 5000, Xiaohongshu 20 / 1000).
+   - **Publishing**, in the lower part of the tab, for the platform chosen at the top: pick the exported video, the cover, an optional schedule time and the AI-content declaration. Each attempt is listed under it.
+     - **Bilibili and Xiaohongshu**: **Sign in** once: a browser window opens the site, and you sign in there yourself (for example by scanning the QR code). Then **Open the upload page and fill it in**: an Edge (or Chrome) window uploads the video and fills in the title, description, tags or topics, cover, schedule and declaration. **It never clicks 发布 / 立即投稿**: check the page and click it yourself, or close the window. Anything it couldn't fill is listed, to do by hand in the same window (the sites change their pages now and then).
+     - **YouTube**: uploads through YouTube's official API, no web page: the title, the description (English first; the Chinese title and description are also set as the video's Chinese version), tags, category, visibility or a scheduled time, the thumbnail and the altered-content flag. Needs a one-time setup, below.
+     - **Covers** are the pictures exported from the Cover tab: Bilibili takes the 4:3 one as its home-feed cover and the 16:9 one for the channel page; YouTube takes the 16:9 one as the thumbnail. The tab shows exactly the pictures that will be uploaded. If the cover was changed after exporting, it's exported again from the Cover tab automatically.
 8. **Export**, on the **Export** tab:
    - **Download SRT**: just the subtitle file. If you made cuts, it asks which version: **Final cut** (only the kept lines, timed to the cut video, to go with the exported video) or **Original** (every line, timed to the original video).
    - **Export video**: check “Burn subtitles into the video” for a finished video; uncheck it to export only the rough cut.
    - **Fast** mode uses Intel integrated-graphics hardware encoding and falls back to the CPU if there's none. **High quality** always encodes on the CPU: slower, but better quality.
 
-All changes are saved automatically; `Ctrl+Z` undoes.
+All changes are saved automatically.
+
+**Undo and redo, everywhere**: `Ctrl+Z` undoes the last change wherever it was made (subtitle text and times, cuts, pauses, split points, recordings, style, cover, title and description), even from another tab; `Ctrl+Y` (or `Ctrl+Shift+Z`) redoes. The arrow buttons at the top do the same and show what they would undo. **History** lists the changes since the project was opened, newest first, each with its tab and time; click one to go back to just after it (several steps at once), and click a greyed one to go forward again. Making a new change after going back drops the greyed ones. While typing in a box, `Ctrl+Z` undoes the typing first, as usual. The history starts fresh when you open a project; generating the subtitles again clears the subtitle, cut and recording steps.
+
+#### Publishing to YouTube: one-time setup
+
+YouTube uploads go through your own OAuth client in Google Cloud (free):
+
+1. At [Google Cloud Console](https://console.cloud.google.com/), create a project and enable **YouTube Data API v3** (APIs & Services → Library).
+2. On the OAuth consent screen choose **External** and fill in the app name and email. Then set the publishing status to **In production**; in "Testing", Google ends the sign-in after 7 days.
+3. Under Credentials, create an **OAuth client ID** of type **Desktop app** and download its JSON file.
+4. In the app: Publish tab → YouTube → **Choose the OAuth client file…**, then **Connect YouTube**. Google warns that the app isn't verified: click **Advanced** and continue (it's your own app).
+
+A project can upload up to 100 videos a day through the API.
+
+#### Publishing to Bilibili and Xiaohongshu
+
+The browser filling needs Microsoft Edge or Google Chrome (Edge comes with Windows) and the `playwright` package from `requirements.txt`; no other browser is downloaded. Each site keeps its own sign-in in its own browser profile. The page steps follow two MIT-licensed projects: [social-auto-upload](https://github.com/dreammis/social-auto-upload) (Xiaohongshu) and [bilibili-upload-skill](https://github.com/grapeot/bilibili-upload-skill) (Bilibili).
 
 #### Re-recording a line and voice-over
 
@@ -130,7 +154,8 @@ Under the seek bar there are sound lanes. **Original** shows the video's own sou
 | P | Switch between the source and final-cut views |
 | R | Start / stop recording (re-record a line or voice-over, whichever the Record tool is set to) |
 | Esc | Clear selection; while recording, throw the take away |
-| Ctrl+Z | Undo |
+| Ctrl+Z | Undo (any tab; see History at the top) |
+| Ctrl+Y / Ctrl+Shift+Z | Redo |
 
 ### Footage library (Footage to video)
 
@@ -231,7 +256,9 @@ Common options: `--max-chars 12` (characters per line, default 14), `--style 黄
 
 ### Where your data lives
 
-- Imported video copies, subtitles and exports are in `workspace\projects\`. Deleting a project on the home page deletes its folder; your original video is untouched.
+- Imported video copies, subtitles and exports are in `workspace\projects\`. Deleting a project on the home page deletes its folder; your original video is untouched. Cover pictures and cutouts are in the project's `cover` folder.
+- The cutout models are in `models\` (see [models/SOURCES.md](models/SOURCES.md)); they're not in git.
+- Publishing data is in `workspace\publish\`: the browser profiles that keep your Bilibili and Xiaohongshu sign-ins, and the YouTube client file and sign-in. They are credentials: they stay on this computer and are never committed. **Sign out** on the Publish tab removes a site's profile. Each project's publishing records are in its `publish_records.json`.
 - Footage batches (file copies, keyframes, analysis results) are in `workspace\libraries\`. Deleting a batch deletes its folder; your original files are untouched.
 - Personal settings are in `hotwords.txt`, `corrections.txt`, `styles.json` and `config.toml`. They are created from the matching `*.example.*` templates on first run and are listed in `.gitignore`, so they are never committed.
 - `config.toml` holds the address, API key and model names for large language models (Alibaba Cloud Bailian, etc.). Only “Footage to video” uses it; you don't need it for subtitles. Instead of writing the key into the file, you can set the `DASHSCOPE_API_KEY` environment variable. The web page only shows whether a key is set, never the key itself.
@@ -266,6 +293,7 @@ app.py                 Web backend entry point (FastAPI); only wires things toge
 studio/                Backend modules: project storage, recognition, cutting/export, re-recorded lines and voice-over, footage library, shot understanding, style templates, edit plans, rendering, model calls, FFmpeg helpers, background jobs, config, web API
 subtitle.py            Recognition, line breaking, SRT/ASS generation, burning (also usable on its own from the command line)
 web/                   Web front end
+models/                Cutout models (downloaded separately; SOURCES.md lists them)
 启动字幕工作台.bat      Double-click to start
 requirements.txt       Python dependencies
 *.example.*            Templates for hotwords, corrections, style presets and model config
@@ -333,6 +361,8 @@ py -m venv .venv
 
 这一步会下载 PyTorch（CPU 版）等依赖，大约 1 GB，需要几分钟。
 
+可选：封面制作里的 **抠图** 需要两个模型（约 410 MB），放在 `models` 文件夹里。下载地址、文件名和 SHA-256 校验值见 [models/SOURCES.md](models/SOURCES.md)。不装也不影响其他功能。
+
 ### 启动
 
 双击 **`启动字幕工作台.bat`**，浏览器会自动打开 <http://127.0.0.1:8765>。关闭那个黑色窗口就退出程序。
@@ -360,20 +390,42 @@ py -m venv .venv
    - **文字**：点 **加文字**，输入文字（回车换行），再选字体（电脑里的中文、英文字体，再加上放进 `fonts` 文件夹的 `.ttf` / `.otf`）、字号、加粗、颜色、对齐、字间距、行距、描边或底框、阴影和阴影颜色：和字幕一样，点 **套用字幕的样式** 一键照搬。字号和百分比可以输入也可以拖。
    - **文字模板**：一段文字调好后，点 **存为模板** 起个名字：字体、字号、颜色、描边或底框、阴影、间距、对齐和位置都存下来，所有项目都能用。选一个模板，选中的文字就换成这个样子；之后点 **加文字** 也直接用它，位置也一样，下次只要输入文字。
    - **图片**：把电脑里的 PNG / JPG 直接拖到封面上（透明背景的 PNG 保持透明），或者点 **加图片**；可以调大小和不透明度。
-   - 在封面上拖动来移动，拖四个角放大缩小，靠近中线自动对齐；双击文字直接改字。方向键微调（按住 Shift 一次 10 像素），`Delete` 删除，`Ctrl+Z` / `Ctrl+Y` 撤销和重做。图层可以调上下、复制、删除。这一页里剪辑的快捷键不起作用，不会在看不见视频时误剪。
-   - **16:9 / 4:3**：在最上面切换。两种比例的位置各存一份（第一次切过去时，按另一种比例的位置推算并放进画面里），大小和样式共用。可以导出当前比例或两种都导出，JPG 或 PNG：1920×1080 和 1440×1080，和看到的一模一样。项目里也会留一份，以后自动发布用。YouTube 的封面要小于 2 MB。
-7. **标题**（可选）：在“标题”页，大模型读剪辑后保留的字幕，写标题和简介（每次会产生少量费用，页面上写着大概多少）。
-   - **B 站 / YouTube**：在最上面切换，各存一份。YouTube 的标题和简介都有中文、英文两份：英文是写给不懂中文的观众看的，不是逐字翻译。
-   - **生成 5 个标题**：给出 5 个不同角度的标题，点一个就用它，也可以直接改。**再来 5 个** 会在上面加 5 个新的，不和之前的重复。
-   - **生成简介**：按视频的先后顺序概括主要内容。
-   - 两个都有一个可以不填的“要求”框，用来框定内容（比如：标题里带上地名、语气轻松一点、简介 150 字以内）；不填就按默认的写。
-   - 写好的会边改边自动保存在项目里，以后自动发布时用；**复制** 可以直接粘贴到投稿页面。YouTube 可以分别复制中文、英文，也可以复制中英合并的（标题是“中文 | English”，简介中文在前）。字数按各平台的上限提示（B 站标题 80、简介 2000；YouTube 标题 100、简介 5000）。
+   - **抠图**（拼图用）：只留下图里的人或东西。选中一张图片，封面上它下面会出现 **抠图** 按钮（也可以双击图片，或者点图层列表里它那一行的抠图图标）。要抠背景，点背景设置下面的 **抠背景里的人或东西**，或者背景那一行的图标。**一键抠主体** 自动找出主要的人或东西（大约 7 秒）。几个里只要一个：在它上面点一下（绿点），多点几下更准；右键点（红点）是不要的地方；也可以框一下。亮的部分就是留下的。也可以用文字说（比如：右边戴眼镜的男生），由视觉模型找出来框上，每次约 ¥0.0015；其他步骤都在本机做，不花钱。**精修边缘**（默认打开）会把点选、框选的头发和衣角修细。点 **用抠好的**，图片就换成只有这部分的透明 PNG，位置不变；从背景抠的会加成一张新图片盖在原处，换背景后人还在。`Ctrl+Z` 一下就能撤销。需要先装抠图模型（见安装）。
+   - 在封面上拖动来移动，拖四个角放大缩小，靠近中线自动对齐；双击文字直接改字，双击图片打开抠图。方向键微调（按住 Shift 一次 10 像素），`Delete` 删除，`Ctrl+Z` / `Ctrl+Y` 撤销和重做。图层可以调上下、复制、删除。这一页里剪辑的快捷键不起作用，不会在看不见视频时误剪。
+   - **16:9 / 4:3**：在最上面切换。两种比例各有一套布局：第一次切到另一种比例时，从当前这套复制一份（位置挪到画面里）；之后两边分开改，互不影响。可以导出当前比例或两种都导出，JPG 或 PNG：1920×1080 和 1440×1080，和看到的一模一样。项目里也会留一份，以后自动发布用。YouTube 的封面要小于 2 MB。
+7. **发布**（可选）：在“发布”页写标题、简介和标签，然后发布。
+   - **B 站 / YouTube / 小红书**：在最上面切换，各存一份。大模型读剪辑后保留的字幕来写（每次会产生少量费用，页面上写着大概多少）。
+   - **生成 5 个标题**：给出 5 个不同角度的标题，点一个就用它，也可以直接改。**再来 5 个** 会在上面加 5 个新的，不和之前的重复。YouTube 的标题有英文、中文两份：英文是写给不懂中文的观众看的，不是逐字翻译。小红书的标题最多 20 个字。
+   - **生成简介**：按视频的先后顺序概括主要内容，同时写好标签（B 站）或话题（小红书）。YouTube 的简介用 B 站的翻译：点 **用 B 站的简介和标签**，需要的话改一改，再点 **翻译成英文（简介和标签）**，英文标签会加在中文标签前面。
+   - 标题和简介都有一个可以不填的“要求”框，用来框定内容（比如：标题里带上地名、语气轻松一点、简介 150 字以内）；不填就按默认的写。
+   - 写好的会边改边自动保存在项目里；**复制** 可以直接粘贴到投稿页面。YouTube 可以分别复制英文、中文，也可以复制合并的，英文在前（标题是“English | 中文”）。字数按各平台的上限提示（B 站标题 80、简介 2000；YouTube 标题 100、简介 5000；小红书标题 20、正文 1000）。
+   - **发布**（这一页下半部分，对应最上面选的平台）：选导出的视频、封面，可以定时发布，可以声明含 AI 生成内容。每次发布都会记在下面。
+     - **B 站和小红书**：先 **登录** 一次：会打开一个浏览器窗口，你自己在里面登录（比如扫码）。然后点 **打开投稿页并填好**：Edge（或 Chrome）窗口会上传视频，填好标题、简介、标签或话题、封面、定时和声明。**它不会替你点“发布 / 立即投稿”**：你在窗口里检查一遍，自己点，或者直接关掉窗口。没填上的会列出来，可以在同一个窗口里手动补（网站时不时会改版）。
+     - **YouTube**：通过 YouTube 官方接口直接上传，不用打开网页：标题、简介（英文在前；中文标题和简介另外设成视频的中文版）、标签、分类、公开范围或定时、封面、“含有合成内容”的声明一起设置。第一次用要先设置一下，见下面。
+     - **封面** 用的是封面页导出的图：B 站用 4:3 的做首页推荐封面、16:9 的做个人空间封面；YouTube 用 16:9 的做缩略图。页面上会显示要上传的就是哪几张图。导出以后封面页又改过的，会自动按封面页现在的样子重新导出。
 8. **导出**：
    - **下载 SRT**：只要字幕文件。有剪辑时会问你要哪个版本：**成片字幕**（只有留下的句子，时间对齐剪好的视频，和导出的视频配套）或**原片字幕**（全部句子，时间对齐原视频）。
    - **导出视频**：勾选“把字幕烧录进画面”得到带字幕的成片；不勾选就只导出粗剪后的视频。
    - **快速** 模式用英特尔核显硬件编码，速度很快；电脑没有英特尔核显时会自动改用 CPU 编码。**高画质** 模式始终用 CPU 编码，更慢，但画质更好。
 
-所有修改都会自动保存，`Ctrl+Z` 可以撤销。
+所有修改都会自动保存。
+
+**全局撤销和重做**：`Ctrl+Z` 撤销最近一次修改，不管是在哪一页改的（字幕文字和时间、剪辑、去停顿、分割点、录音、样式、封面、标题和简介），在别的页面也能撤销；`Ctrl+Y`（或 `Ctrl+Shift+Z`）重做。顶部的两个箭头按钮作用一样，鼠标放上去会显示要撤销的是什么。**历史记录** 按从新到旧列出打开项目以来的修改，带页面和时间；点一步就回到刚做完那一步的样子（一次退好几步），灰色的是撤销掉的，点它可以再前进回去。退回去以后再做新的修改，灰色的那些就没了。在输入框里打字时，`Ctrl+Z` 先撤销打的字，和平时一样。每次打开项目重新开始记录；重新识别字幕会清掉字幕、剪辑和录音的步骤。
+
+#### 发布到 YouTube：第一次的设置
+
+YouTube 上传要用你自己在 Google Cloud 建的 OAuth 客户端（免费）：
+
+1. 在 [Google Cloud Console](https://console.cloud.google.com/) 新建项目，启用 **YouTube Data API v3**（API 和服务 → 库）。
+2. “OAuth 权限请求页面”选 **外部**，填好应用名和邮箱，然后把发布状态改成 **正式版**；不改的话，Google 7 天后就让登录失效。
+3. 在“凭据”里新建 **OAuth 客户端 ID**，类型选 **桌面应用**，下载 JSON 文件。
+4. 回到本程序：发布页 → YouTube → **选择 OAuth 客户端文件…**，再点 **连接 YouTube**。Google 会提示“未经验证的应用”，点 **高级** 继续即可（这是你自己的应用）。
+
+每个项目通过接口每天最多上传 100 个视频。
+
+#### 发布到 B 站和小红书
+
+自动填写需要电脑上有 Microsoft Edge 或 Google Chrome（Windows 自带 Edge），以及 `requirements.txt` 里的 `playwright`；不会另外下载浏览器。每个网站的登录状态单独保存在各自的浏览器资料文件夹里。填写网页的步骤参考了两个 MIT 许可的开源项目：[social-auto-upload](https://github.com/dreammis/social-auto-upload)（小红书）和 [bilibili-upload-skill](https://github.com/grapeot/bilibili-upload-skill)（B 站）。
 
 #### 重录一句和旁白
 
@@ -401,7 +453,8 @@ py -m venv .venv
 | P | 切换原片 / 成片视图 |
 | R | 开始 / 停止录音（重录一句或旁白，看录音工具选的是哪个） |
 | Esc | 取消选择；录音时放弃这次录音 |
-| Ctrl+Z | 撤销 |
+| Ctrl+Z | 撤销（任何页面都行；顶部有历史记录） |
+| Ctrl+Y / Ctrl+Shift+Z | 重做 |
 
 ### 素材库（素材成片）
 
@@ -502,7 +555,9 @@ py -m venv .venv
 
 ### 数据保存在哪
 
-- 导入的视频副本、字幕、导出文件都在 `workspace\projects\`。在首页删除项目会删掉对应的文件夹，你的原视频不受影响。
+- 导入的视频副本、字幕、导出文件都在 `workspace\projects\`。在首页删除项目会删掉对应的文件夹，你的原视频不受影响。封面用的图片和抠出来的图在项目的 `cover` 文件夹里。
+- 抠图模型在 `models\`（见 [models/SOURCES.md](models/SOURCES.md)），不提交到仓库。
+- 发布用的数据在 `workspace\publish\`：保存 B 站、小红书登录状态的浏览器资料，以及 YouTube 的客户端文件和登录信息。这些相当于账号凭据，只保存在这台电脑上，不会提交到仓库。在发布页点 **退出登录** 会删掉对应网站的浏览器资料。每个项目的发布记录在它的 `publish_records.json` 里。
 - 素材批次（素材副本、关键帧、分析结果）在 `workspace\libraries\`。删除批次会删掉对应的文件夹，你的原文件不受影响。
 - 个人配置在 `hotwords.txt`、`corrections.txt`、`styles.json`、`config.toml`。第一次运行时从同名的 `*.example.*` 模板自动生成，已经写进 `.gitignore`，不会被提交到仓库。
 - `config.toml` 是大模型（阿里云百炼等）的地址、API key 和模型名，只有“素材成片”会用到，只用字幕功能不需要填。key 也可以不写进文件，改用环境变量 `DASHSCOPE_API_KEY`。网页上只显示 key 是否已配置，不会显示 key 本身。
@@ -537,6 +592,7 @@ app.py                 网页后端入口（FastAPI），只负责组装
 studio/                后端各模块：项目存储、识别、剪辑导出、重录和旁白、素材库、镜头理解、风格模板、编排成片、生成成片、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
 subtitle.py            识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
 web/                   网页前端
+models/                抠图模型（单独下载，SOURCES.md 里有清单）
 启动字幕工作台.bat      双击启动
 requirements.txt       Python 依赖
 *.example.*            热词、纠错表、样式预设、大模型配置的模板

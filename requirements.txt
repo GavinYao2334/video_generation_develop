@@ -12,3 +12,6 @@ opencv-python-headless
 pillow
 pillow-heif
 openai
+requests
+playwright
+onnxruntime

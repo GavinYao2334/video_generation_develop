@@ -9,6 +9,10 @@ workspace/
 # 自己放进来的字体（封面制作用；字体有各自的授权，不提交）
 fonts/
 
+# 抠图模型（BiRefNet、SAM 2.1；文件很大，不提交；下载地址和校验值见 models/SOURCES.md）
+models/*
+!models/SOURCES.md
+
 # 个人配置：第一次运行时从 *.example.* 自动生成
 hotwords.txt
 corrections.txt

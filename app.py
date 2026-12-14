@@ -13,6 +13,8 @@ This file only wires things together; the features live in studio/
   studio/api_plans.py     web API for edit plans            studio/director.py   edit plans from shots + template
   studio/api_render.py    web API for rendering, music      studio/render.py     plan version -> video -> subtitle project
   studio/api_review.py    web API for edit suggestions      studio/review.py     fillers, stutters, model review
+  studio/api_autopub.py   web API for publishing            studio/autopub.py    Bilibili / Xiaohongshu pages, records
+                                                            studio/youtube.py    YouTube Data API upload
   studio/api_proofread.py web API for proofread, translate  studio/proofread.py  AI proofreading, English subtitles
   studio/projects.py      project storage     studio/asr.py      speech recognition
   studio/cutting.py       cutting and export  studio/media.py    FFmpeg helpers
@@ -31,8 +33,10 @@ from fastapi.staticfiles import StaticFiles
 import subtitle as core
 from studio import config
 from studio.api_audio import router as audio_router
+from studio.api_autopub import router as autopub_router
 from studio.api_cover import router as cover_router
 from studio.api_publish import router as publish_router
+from studio.api_cutout import router as cutout_router
 from studio.api_subtitle import router as subtitle_router
 from studio.api_vlog import router as vlog_router
 from studio.asr import ensure_model
@@ -70,6 +74,8 @@ app.include_router(subtitle_router)
 app.include_router(audio_router)
 app.include_router(cover_router)
 app.include_router(publish_router)
+app.include_router(autopub_router)
+app.include_router(cutout_router)
 app.include_router(vlog_router)
 app.include_router(library_router)
 app.include_router(templates_router)

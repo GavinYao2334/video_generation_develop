@@ -65,7 +65,6 @@ const state = {
   cues: [],          // [{start,end,text}]
   style: null,
   activeIdx: -1,
-  history: [],       // undo stack
   saveTimer: null,
   // Cutting (only the cut time ranges are recorded; the original video and subtitles stay untouched)
   words: [],         // per-character timestamps [[start,end],...], used to find pauses
@@ -93,6 +92,8 @@ function showHome() {
   video.removeAttribute("src");
   video.load();
   $("#editor").classList.add("hidden");
+  $("#histBox").classList.add("hidden");
+  $("#histPop").classList.add("hidden");
   closeLibrary();
   closeReference();
   closePlan();
@@ -180,7 +181,7 @@ async function openProject(pid, pendingJob = null) {
   tlReset();   // timeline.js: show the whole video
   state.cues = p.cues || [];
   state.style = { ...p.style };
-  state.history = [];
+  histClear();   // history.js
   state.activeIdx = -1;
   state.words = p.words || [];
   const e = p.edit || {};
@@ -198,6 +199,7 @@ async function openProject(pid, pendingJob = null) {
   $("#home").classList.add("hidden");
   $("#editor").classList.remove("hidden");
   $("#projName").textContent = p.name;
+  $("#histBox").classList.remove("hidden");
   $("#maxChars").value = p.max_chars || 14;
   history.replaceState(null, "", "#" + pid);
   fillStyleForm();
@@ -443,8 +445,14 @@ document.addEventListener("keydown", (e) => {
   const typing = ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable ||
     (ae.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes(ae.type));
   if (recKey(e)) return;   // audio.js: while recording, Space / R stop and Esc throws it away
+  if (cutKey(e, typing)) return;   // cover.js: the Cut out window
+  // Undo / redo the last step, whatever tab it was on (history.js); in a text box they are the box's own
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !typing && (e.code === "KeyZ" || e.code === "KeyY")) {
+    e.preventDefault();
+    histStep(e.code === "KeyZ" && !e.shiftKey);
+    return;
+  }
   if (coverKey(e, typing)) return;   // cover.js: the Cover tab's own keys
-  if ((e.ctrlKey || e.metaKey) && e.key === "z" && !typing) { e.preventDefault(); undo(); return; }
   if (typing) return;
   // Split at the frame on screen: Ctrl+B as in CapCut, or B alone (timeline.js)
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyB") { e.preventDefault(); toggleSplitAt(playheadEdge()); return; }
@@ -487,15 +495,14 @@ document.addEventListener("keydown", (e) => {
 // ---------------------------------------------------------------------------
 // Subtitle list editing
 // ---------------------------------------------------------------------------
-function snapshot() {
-  // Record subtitles, cuts and recordings together so Ctrl+Z undoes them all
-  state.history.push(JSON.stringify({ cues: state.cues, edit: state.edit, audio: state.audio }));
-  if (state.history.length > 100) state.history.shift();
+/** Before a change to the subtitles, cuts or recordings: one undo step (history.js) that covers all three together.
+ *  label: what the history list calls it (an i18n key, with args); tag: the tab it is listed under */
+function snapshot(label = "hist.edit", args = null, tag = "cut") {
+  histPush("edit", label, { args, tag });
 }
-function undo() {
-  const prev = state.history.pop();
-  if (!prev) return toast(tr("toast.noUndo"));
-  const s = JSON.parse(prev);
+function editState() { return JSON.stringify({ cues: state.cues, edit: state.edit, audio: state.audio }); }
+function restoreEdit(str) {
+  const s = JSON.parse(str);
   state.cues = s.cues;
   state.edit = s.edit;
   if (s.audio) state.audio = s.audio;
@@ -576,7 +583,7 @@ function renderCues() {
     ta.addEventListener("change", () => {
       // Record an undo point once a text edit is finished (blur)
       if (ta.dataset.before !== ta.value) {
-        const cur = c.text; c.text = ta.dataset.before; snapshot(); c.text = cur;
+        const cur = c.text; c.text = ta.dataset.before; snapshot("hist.cueText", { s: histShort(cur) }, "subs"); c.text = cur;
       }
     });
     for (const [cls, key] of [[".t-start", "start"], [".t-end", "end"]]) {
@@ -585,7 +592,7 @@ function renderCues() {
         let v = parseTime(inp.value);
         if (v === null) { inp.value = cueTimeText(c[key]); return toast(tr("toast.timeFormat"), true); }
         if (finalCut.on) v = key === "start" ? outT(v) : outTEnd(v);   // typed in final-cut time
-        snapshot();
+        snapshot("hist.cueTime", { s: histShort(c.text) }, "subs");
         c[key] = v;
         if (c.end <= c.start) c.end = c.start + 0.5;
         renderCues();
@@ -650,16 +657,22 @@ function enInput(c) {
     // Record an undo point once an English edit is finished (blur)
     if (ta.dataset.before !== ta.value) {
       const cur = [c.en, c.en_from];
-      c.en = ta.dataset.before; c.en_from = ta.dataset.from; snapshot(); [c.en, c.en_from] = cur;
+      c.en = ta.dataset.before; c.en_from = ta.dataset.from; snapshot("hist.cueEn", { s: histShort(cur[0]) }, "subs"); [c.en, c.en_from] = cur;
       ta.dataset.from = c.en_from;
     }
   });
   return ta;
 }
 
+const CUE_ACT = { setStart: "hist.cueTime", setEnd: "hist.cueTime", del: "hist.cueDel", insert: "hist.cueInsert",
+                  merge: "hist.cueMerge", split: "hist.cueSplit" };
 function cueAction(act, i, ta) {
   const c = state.cues[i], t = video.currentTime;
-  snapshot();
+  // Refused before the undo step, so a refused action leaves no empty step
+  if (act === "setEnd" && t <= c.start) return toast(tr("toast.endAfterStart"), true);
+  if (act === "merge" && !state.cues[i + 1]) return toast(tr("toast.lastLine"));
+  if (act === "split" && (!ta.selectionStart || ta.selectionStart >= c.text.length)) return toast(tr("toast.splitWhere"), true);
+  snapshot(CUE_ACT[act] || "hist.edit", { s: histShort(c.text) }, "subs");
   if (act === "setStart") { c.start = t; if (c.end <= t) c.end = t + 1; }
   if (act === "setEnd") { if (t <= c.start) return toast(tr("toast.endAfterStart"), true); c.end = t; }
   if (act === "del") state.cues.splice(i, 1);
@@ -719,7 +732,7 @@ $("#btnTranscribe").onclick = async () => {
     const job = await api(`/api/projects/${state.project.id}/transcribe`, { json: { max_chars: +$("#maxChars").value } });
     const done = await watchJob(job.id, $("#subJob"));
     const p = await api(`/api/projects/${state.project.id}`);
-    state.history = [];
+    histDrop("edit");   // history.js: earlier subtitles don't fit the new ones
     state.cues = p.cues;
     state.words = p.words || [];
     renderCues();
@@ -735,7 +748,7 @@ $("#btnTranscribe").onclick = async () => {
 $("#btnResplit").onclick = async () => {
   if (!confirm(tr("confirm.resplit"))) return;
   try {
-    snapshot();
+    snapshot("hist.resplit", null, "subs");
     const p = await api(`/api/projects/${state.project.id}/resplit`, { json: { max_chars: +$("#maxChars").value } });
     state.cues = p.cues;
     renderCues();
@@ -1019,7 +1032,7 @@ function updateSelInfo() {
 function setCutSel(cut) {
   const idx = [...state.sel].sort((a, b) => a - b);
   if (!idx.length) return toast(tr("toast.selectFirst"));
-  snapshot();
+  snapshot(cut ? "hist.cutLines" : "hist.uncutLines", { n: idx.length });
   let cuts = state.edit.cuts;
   for (let k = 0; k < idx.length;) {
     let j = k;
@@ -1047,7 +1060,7 @@ function toggleCutSel() {
   setCutSel(!allCut);
 }
 function togglePause(key, on) {
-  snapshot();
+  snapshot("hist.pauseOne");
   state.edit.pause.override[key] = on;
   afterEdit();
 }
@@ -1089,14 +1102,14 @@ for (const [id, key, lo, hi] of [["pMin", "min", 0.2, 5], ["pKeep", "keep", 0, 2
   $("#" + id).addEventListener("change", (e) => {
     const v = parseFloat(e.target.value);
     if (!(v >= lo && v <= hi)) { e.target.value = state.edit.pause[key]; return toast(tr("toast.range", { lo, hi }), true); }
-    snapshot();
+    snapshot("hist.pauseSet");
     state.edit.pause[key] = v;
     afterEdit();
   });
 }
 $("#btnPause").onclick = () => {
   if (!state.words.length) return toast(tr("toast.needWords"), true);
-  snapshot();
+  snapshot(state.edit.pause.on ? "hist.pauseOff" : "hist.pauseOn");
   state.edit.pause.on = !state.edit.pause.on;
   afterEdit();
   if (state.edit.pause.on) $("#skipCuts").checked = true;
@@ -1104,7 +1117,7 @@ $("#btnPause").onclick = () => {
 $("#btnCut").onclick = () => setCutSel(true);
 $("#btnUncut").onclick = () => setCutSel(false);
 $("#btnRestoreAll").onclick = () => {
-  snapshot();
+  snapshot("hist.restoreAll");
   state.edit = { cuts: [], pause: { ...state.edit.pause, on: false, override: {} }, splits: state.edit.splits || [] };   // split points stay
   clearRange();
   afterEdit();
@@ -1144,7 +1157,7 @@ function toggleRangeCut() {
   if (!rangeReady()) return toast(tr("toast.rangeFirst"), true);
   const { a, b } = state.range;
   if (b - a < (projFps() ? 0.5 / projFps() : 0.04)) return toast(tr("toast.rangeShort"), true);   // one frame is enough
-  snapshot();
+  snapshot(rangeIsCut() ? "hist.rangeRestore" : "hist.rangeCut", { a: fmtTime(a), b: fmtTime(b) });
   const restore = rangeIsCut(), len = tlX(b) - tlX(a);   // final-cut view: a range over a join only takes out what is shown
   state.edit.cuts = restore ? mergeRanges(subtractRange(state.edit.cuts, a, b)) : mergeRanges([...state.edit.cuts, [a, b]]);
   state.range = { a: null, b: null };
@@ -1195,7 +1208,7 @@ function renderSegs() {
     row.onclick = () => { setRange(a, b); video.currentTime = a; };
     row.querySelector("button").onclick = (e) => {
       e.stopPropagation();
-      snapshot();
+      snapshot("hist.rangeRestore", { a: fmtTime(a), b: fmtTime(b) });
       state.edit.cuts = mergeRanges(subtractRange(state.edit.cuts, a, b));
       clearRange();
       afterEdit();
@@ -1220,7 +1233,7 @@ function renderSegs() {
     tl.busy = true;   // the zoomed window stays put while dragging
     const move = (ev) => {
       if (!moved && Math.abs(ev.clientX - startX) < 3) return;
-      if (!moved && edge) { snapshot(); base = bakeCutPiece(edge.seg); }
+      if (!moved && edge) { snapshot("hist.cutEdge"); base = bakeCutPiece(edge.seg); }
       moved = true;
       const t = frameEdge(tlTimeAt(ev.clientX));
       if (edge) dragCutEdge(edge, t, base);
@@ -1462,17 +1475,29 @@ function styleChanged() {
   $("#stPreset").value = "";
   scheduleSave();
 }
+/** Before a style change: an undo step (history.js); changes to one field in a row are one step */
+function styleSnap(key, label = "hist.style", args = null) {
+  histPush("style", label, { key: key && "st:" + key, args });
+}
+function styleState() { return JSON.stringify(state.style); }
+function restoreStyle(str) {
+  state.style = JSON.parse(str);
+  fillStyleForm();
+  renderCues();   // which subtitles show is part of the style
+  scheduleSave();
+}
 // Each slider and its number box (linkNum); fillStyleForm shows the values through styleNums
 const styleNums = {};
 for (const [id, f] of Object.entries(styleFields)) {
-  styleNums[id] = linkNum($("#" + id), (v) => { f.set(state.style, v); styleChanged(); });
+  styleNums[id] = linkNum($("#" + id), (v) => { styleSnap(id); f.set(state.style, v); styleChanged(); });
 }
-$("#stFont").onchange = (e) => { state.style.font = e.target.value; styleChanged(); };
-$("#stBold").onchange = (e) => { state.style.bold = e.target.checked; styleChanged(); };
-$("#stColor").oninput = (e) => { state.style.color = e.target.value; styleChanged(); };
-$("#stOutlineColor").oninput = (e) => { state.style.outline_color = e.target.value; styleChanged(); };
-$("#stBoxColor").oninput = (e) => { state.style.box_color = e.target.value; styleChanged(); };
+$("#stFont").onchange = (e) => { styleSnap("font"); state.style.font = e.target.value; styleChanged(); };
+$("#stBold").onchange = (e) => { styleSnap("bold"); state.style.bold = e.target.checked; styleChanged(); };
+$("#stColor").oninput = (e) => { styleSnap("color"); state.style.color = e.target.value; styleChanged(); };
+$("#stOutlineColor").oninput = (e) => { styleSnap("outlineColor"); state.style.outline_color = e.target.value; styleChanged(); };
+$("#stBoxColor").oninput = (e) => { styleSnap("boxColor"); state.style.box_color = e.target.value; styleChanged(); };
 $("#stBox").onchange = (e) => {
+  styleSnap("box");
   state.style.box = e.target.checked;
   if (state.style.box && state.style.box_alpha === undefined) state.style.box_alpha = 96;
   syncBoxRows();
@@ -1480,6 +1505,7 @@ $("#stBox").onchange = (e) => {
 };
 // Which subtitles show is part of the project, not of the look: presets neither set nor store it
 $("#stLang").onchange = (e) => {
+  styleSnap("lang", "hist.styleLang");
   state.style.lang = e.target.value;
   syncLangRows();
   if (e.target.value !== "zh" && !hasEnglish()) toast(tr("style.langNoEn"));
@@ -1488,6 +1514,7 @@ $("#stLang").onchange = (e) => {
 };
 $$("#stEnFirst button").forEach((b) => {
   b.onclick = () => {
+    styleSnap("enFirst", "hist.styleLang");
     state.style.en_first = b.dataset.top === "en";
     syncLangRows();
     scheduleSave();   // the preview follows on its next frame (renderOverlay compares the style)
@@ -1496,6 +1523,7 @@ $$("#stEnFirst button").forEach((b) => {
 $("#stPreset").onchange = (e) => {
   const p = state.meta.styles[e.target.value];
   if (!p) return;
+  styleSnap("", "hist.stylePreset", { name: e.target.value });
   state.style = { ...p, lang: state.style.lang, en_first: state.style.en_first, en_scale: p.en_scale ?? state.style.en_scale };
   delete state.style["说明"];
   fillStyleForm();

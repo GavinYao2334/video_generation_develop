@@ -62,7 +62,7 @@ function reviewMarks() {
  *  text. "keep": restore the lines. */
 function acceptItems(items) {
   if (!items.length) return;
-  snapshot();
+  snapshot("hist.reviewAccept", { n: items.length });
   let cuts = state.edit.cuts, textChanged = false;
   for (const it of items.filter(isKeep)) cuts = uncutItem(cuts, it);
   state.cutsMerged = mergeRanges(cuts);
@@ -100,7 +100,7 @@ function uncutItem(cuts, it) {
 /** Undo a done suggestion: restore what a cut suggestion cut; cut again what a keep suggestion restored */
 function undoItem(it) {
   if (isKeep(it)) return acceptItems([{ ...it, kind: "request" }]);
-  snapshot();
+  snapshot("hist.reviewUndo");
   state.edit.cuts = mergeRanges(uncutItem(state.edit.cuts, it));
   afterEdit();
 }

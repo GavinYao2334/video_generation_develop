@@ -7,16 +7,18 @@
 // the same height), so the preview is exactly the file that is exported.
 //
 // The design (api_cover.py keeps it as cover.json): the background frame, then layers bottom to top: text (styled like
-// subtitles: font, size, colour, outline or box, shadow) and pictures. Style and size are shared by both ratios; each
-// thing's position is kept per ratio (centre point), and the first time a ratio is shown, positions come from the other
-// ratio (same offset from the centre, pulled back inside). Undo / redo cover the design.
+// subtitles: font, size, colour, outline or box, shadow) and pictures. Each ratio has its own layout (background,
+// layers, sizes, styles, fill): the shown ratio's is the doc's own bg / layers / fill, the other's waits in
+// doc.layouts. The first time a ratio is shown it starts as a copy of the other (positions moved to the same offset from
+// the centre, pulled back inside); after that the two are changed separately. Each export notes which layout it was
+// made from (doc.exported), so publishing can tell a cover that changed after it was exported. Undo / redo
+// (history.js) cover the design.
 // ---------------------------------------------------------------------------
 const CV_SIZE = { "16:9": [1920, 1080], "4:3": [1440, 1080] };
 const CV_KEY = { "16:9": "16x9", "4:3": "4x3" };
 const CV = {
   pid: null, doc: null, ratio: "16:9", sel: null,  // sel: a layer id, "bg" or null
   imgs: new Map(),                                 // file name -> Image
-  undo: [], redo: [], last: { key: "", t: 0 },     // undo snapshots; edits to one field in a row make one step
   on: false, k: 1, drag: null, guide: null, dirty: false, saveTimer: 0, raf: 0,
   fonts: null, fontReady: new Set(), tpls: null,      // tpls: text templates by name (cover_styles.json)
 };
@@ -42,6 +44,35 @@ function cvFile(name) { return `/api/projects/${CV.pid}/cover/file/${encodeURICo
 function cvLayer(id) { return id === "bg" ? CV.doc.bg : CV.doc.layers.find((l) => l.id === id); }
 
 // ---------------------------------------------------------------------------
+// One layout per ratio
+// ---------------------------------------------------------------------------
+const CV_LAYOUT = ["fill", "fill_color", "bg", "layers"];
+/** Show another ratio: the shown layout goes to doc.layouts, the other comes out (or starts as a copy) */
+function cvSwap(r) {
+  const d = CV.doc;
+  if (r === CV.ratio || !(r in CV_SIZE)) return;
+  d.layouts = d.layouts || {};
+  d.layouts[CV.ratio] = Object.fromEntries(CV_LAYOUT.map((k) => [k, d[k]]));
+  const next = d.layouts[r] || JSON.parse(JSON.stringify(d.layouts[CV.ratio]));
+  delete d.layouts[r];
+  for (const k of CV_LAYOUT) d[k] = next[k];
+  CV.ratio = d.ratio = r;
+  cvFillPositions();   // a new copy: positions from the other ratio
+}
+/** A ratio's layout without showing it (a ratio not shown yet would start as a copy of the shown one) */
+function cvLayoutOf(r) {
+  const d = CV.doc;
+  return r === CV.ratio || !(d.layouts && d.layouts[r]) ? d : d.layouts[r];
+}
+/** A short fingerprint of a ratio's layout, to tell whether its export is still the current cover */
+function cvSig(r) {
+  const L = cvLayoutOf(r), s = JSON.stringify([r, CV.doc.fmt || "jpg", ...CV_LAYOUT.map((k) => L[k] ?? null)]);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16) + ":" + s.length;
+}
+
+// ---------------------------------------------------------------------------
 // Open / save
 // ---------------------------------------------------------------------------
 /** The tab was opened (on) or left: swap the stage between the video and the cover */
@@ -58,7 +89,7 @@ async function coverShow(on) {
 /** Another project was opened: its cover is loaded when the tab is shown */
 function coverReset() {
   coverFlush();
-  Object.assign(CV, { pid: null, doc: null, sel: null, undo: [], redo: [] });
+  Object.assign(CV, { pid: null, doc: null, sel: null });
   CV.imgs.clear();
   if (CV.on) coverShow(true);
 }
@@ -72,9 +103,9 @@ function cvLoad() {
     if (!state.project || state.project.id !== pid) return;
     CV.pid = pid;
     CV.doc = d.cover || cvNewDoc();
-    CV.ratio = CV.doc.ratio in CV_SIZE ? CV.doc.ratio : "16:9";
+    CV.ratio = CV.doc.ratio = CV.doc.ratio in CV_SIZE ? CV.doc.ratio : "16:9";
+    if (CV.doc.layouts) delete CV.doc.layouts[CV.ratio];   // the shown ratio's layout is the doc's own
     CV.sel = null;
-    CV.undo = []; CV.redo = [];
   })().finally(() => { if (CV.loading === job) CV.loading = null; });
   job.pid = pid;
   CV.loading = job;
@@ -96,27 +127,24 @@ function coverFlush(keepalive = false) {
 }
 window.addEventListener("pagehide", () => coverFlush(true));
 
-/** Before a change: a snapshot for undo. Changes with the same key within a moment (typing, dragging a slider) are
- *  one step. */
-function cvSnap(key = "") {
-  const now = Date.now();
-  if (key && key === CV.last.key && now - CV.last.t < 900) { CV.last.t = now; return; }
-  CV.last = { key, t: now };
-  CV.undo.push(JSON.stringify(CV.doc));
-  if (CV.undo.length > 100) CV.undo.shift();
-  CV.redo = [];
+/** Before a change: an undo step (history.js). label: what the history list calls it (an i18n key, with args).
+ *  Changes with the same key within a moment (typing, dragging a slider) are one step. */
+function cvSnap(label = "hist.cover", key = "", args = null) {
+  histPush("cover", label, { key: key && "cv:" + key, args });
 }
 function cvChanged() { cvSave(); cvDraw(); }
-function cvUndo(back = true) {
-  const from = back ? CV.undo : CV.redo, to = back ? CV.redo : CV.undo;
-  if (!from.length) return toast(tr(back ? "toast.noUndo" : "cover.noRedo"));
-  to.push(JSON.stringify(CV.doc));
-  CV.doc = JSON.parse(from.pop());
-  CV.last = { key: "", t: 0 };
+/** Undo / redo put a design back (history.js), also while another tab is open */
+function cvRestore(str) {
+  CV.doc = JSON.parse(str);
+  CV.ratio = CV.doc.ratio in CV_SIZE ? CV.doc.ratio : CV.ratio;   // the doc's own layout is that ratio's
   if (CV.sel && !cvLayer(CV.sel)) CV.sel = null;
+  cvSave();
+  if (!CV.on) return;
   cvPanel();
-  cvChanged();
+  cvDraw();
 }
+/** A layer as the history list names it */
+function cvName(o) { return o.type === "text" ? histShort(o.text, 10) : tr("cover.layerImage"); }
 
 // ---------------------------------------------------------------------------
 // Fonts: Windows fonts and the app's fonts/ folder (studio/fonts.py); the folder's fonts are loaded by the page
@@ -319,6 +347,7 @@ function cvDraw() {
       }
       cvCtx.restore();
     }
+    cvCutFloat(sel);
     if (CV.guide) {
       cvCtx.save();
       cvCtx.strokeStyle = "#ff4fa3";
@@ -332,6 +361,26 @@ function cvDraw() {
     $("#cvEmpty").classList.toggle("hidden", !!(CV.doc.bg || CV.doc.layers.length));
     $("#cvSizeTag").textContent = `${W} × ${H}`;
   });
+}
+/** "Cut out" under the selected picture (or the background), on the cover itself, so it's there where the picture is:
+ *  under it when there's room, else inside its lower edge; kept over the cover. Hidden while dragging. */
+function cvCutFloat(sel) {
+  const f = $("#cvCutFloat");
+  const show = !!(sel && sel.src && (sel === CV.doc.bg || sel.type === "image") && !CV.drag);
+  f.classList.toggle("hidden", !show);
+  if (!show) return;
+  const b = cvBox(sel), k = CV.k, c = cvCanvas;
+  const cl = c.offsetLeft, ct = c.offsetTop, cw = c.offsetWidth, ch = c.offsetHeight;
+  const fw = f.offsetWidth || 80, fh = f.offsetHeight || 28, stH = $("#coverStage").clientHeight;
+  const bottom = ct + (b.y + b.h / 2) * k;
+  let y;
+  if (bottom > ct + ch) y = ct + ch - fh - 10;               // runs off the cover: inside the cover's lower edge
+  else if (bottom + 10 + fh <= stH - 4) y = bottom + 10;      // under the picture
+  else y = bottom - fh - 10;                                  // no room under it: inside its lower edge
+  y = Math.max(ct + 6, y);
+  const x = Math.min(cl + cw - fw / 2 - 6, Math.max(cl + fw / 2 + 6, cl + b.x * k));
+  f.style.left = Math.round(x) + "px";
+  f.style.top = Math.round(y) + "px";
 }
 function cvCorners(b) {
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [b.x + (sx * b.w) / 2, b.y + (sy * b.h) / 2]);
@@ -381,7 +430,7 @@ cvCanvas.addEventListener("pointermove", (e) => {
   const p = cvAt(e);
   if (!D.snap) {   // the first real move is one undo step
     if (Math.hypot(p.x - D.p0.x, p.y - D.p0.y) * CV.k < 2) return;
-    cvSnap();
+    cvSnap(D.mode === "size" ? "hist.cvSize" : "hist.cvMove", "", { s: cvName(D.o) });
     D.snap = true;
   }
   const [W, H] = CV_SIZE[CV.ratio], at = D.o.at[CV.ratio];
@@ -412,6 +461,7 @@ cvCanvas.addEventListener("pointercancel", cvDragEnd);
 cvCanvas.addEventListener("dblclick", () => {
   const o = CV.sel && cvLayer(CV.sel);
   if (o && o.type === "text") { $("#cvText").focus(); $("#cvText").select(); }
+  else if (o && o.src) cutOpen(CV.sel);   // a picture, or the background: cut it out
 });
 
 // Pictures dragged in from the computer
@@ -439,7 +489,7 @@ async function cvUseFrame(asLayer = false) {
   video.pause();
   toast(tr("cover.loading"));
   const f = await api(`/api/projects/${state.project.id}/cover/frame?t=${stillTime().toFixed(4)}`, { method: "POST" });
-  cvSnap();
+  cvSnap(asLayer ? "hist.cvAddFrame" : "hist.cvBg", "", { t: fmtTime(f.t) });
   if (asLayer) {
     const ly = { id: cvId(), type: "image", src: f.name, w: f.w, h: f.h, scale: cvImageScale(f.w, f.h), opacity: 1, at: {} };
     ly.at[CV.ratio] = { x: CV_SIZE[CV.ratio][0] / 2, y: CV_SIZE[CV.ratio][1] / 2 };
@@ -465,7 +515,7 @@ async function cvAddImages(files) {
   for (const file of files) {
     try {
       const f = await api(`/api/projects/${CV.pid}/cover/image`, { method: "POST", body: file });
-      cvSnap();
+      cvSnap("hist.cvAddImage");
       const ly = { id: cvId(), type: "image", src: f.name, w: f.w, h: f.h, scale: cvImageScale(f.w, f.h), opacity: 1, at: {} };
       ly.at[CV.ratio] = { x: CV_SIZE[CV.ratio][0] / 2, y: CV_SIZE[CV.ratio][1] / 2 };
       CV.doc.layers.push(ly);
@@ -478,7 +528,7 @@ async function cvAddImages(files) {
   cvChanged();
 }
 function cvAddText() {
-  cvSnap();
+  cvSnap("hist.cvAddText");
   const ly = cvNewText();
   CV.doc.layers.push(ly);
   CV.sel = ly.id;
@@ -503,13 +553,15 @@ function cvPanel() {
   $$(".cv-bg-on").forEach((e) => e.classList.toggle("hidden", !bg));
   // Layers, top first
   const name = (l) => (l.type === "text" ? (String(l.text).split("\n")[0].trim().slice(0, 16) || tr("cover.layerText")) : tr("cover.layerImage"));
+  const cutBtn = `<button class="btn icon small ghost" data-act="cutout" title="${esc(tr("cut.floatTip"))}"><svg class="ic"><use href="#i-cutout"/></svg></button>`;
   const rows = [...CV.doc.layers].reverse().map((l) => `<div class="cv-layer${l.id === CV.sel ? " on" : ""}" data-id="${l.id}">
       <span class="cv-ic">${l.type === "text" ? "T" : "▣"}</span><span class="cv-name">${esc(name(l))}</span>
+      ${l.type === "image" ? cutBtn : ""}
       <button class="btn icon small ghost" data-act="up" title="${esc(tr("cover.up"))}">↑</button>
       <button class="btn icon small ghost" data-act="down" title="${esc(tr("cover.down"))}">↓</button>
       <button class="btn icon small ghost" data-act="dup" title="${esc(tr("cover.dup"))}">⧉</button>
       <button class="btn icon small ghost" data-act="del" title="${esc(tr("cover.del"))}">✕</button></div>`);
-  if (bg) rows.push(`<div class="cv-layer${CV.sel === "bg" ? " on" : ""}" data-id="bg"><span class="cv-ic">▤</span><span class="cv-name">${esc(tr("cover.layerBg"))}</span></div>`);
+  if (bg) rows.push(`<div class="cv-layer${CV.sel === "bg" ? " on" : ""}" data-id="bg"><span class="cv-ic">▤</span><span class="cv-name">${esc(tr("cover.layerBg"))}</span>${cutBtn}</div>`);
   $("#cvLayers").innerHTML = rows.join("") || `<p class="hint">${esc(tr("cover.noLayers"))}</p>`;
   const sel = CV.sel && cvLayer(CV.sel);
   $("#cvTextProps").classList.toggle("hidden", !(sel && sel.type === "text"));
@@ -559,10 +611,10 @@ const cvTextFields = {
 };
 const cvNums = {};
 /** Change the selected layer (one undo step per field in a row) */
-function cvEdit(key, fn) {
+function cvEdit(key, fn, label = key === "text" ? "hist.cvText" : "hist.cvEdit", args = null) {
   const o = CV.sel && cvLayer(CV.sel);
   if (!o) return;
-  cvSnap(key);
+  cvSnap(label, key, args || { s: cvName(o) });
   fn(o);
   cvChanged();
   if (o.type === "text" && key !== "text") cvTplSync(o);
@@ -572,7 +624,7 @@ cvNums.cvImgSize = linkNum($("#cvImgSize"), (v) => cvEdit("imgSize", (o) => (o.s
 cvNums.cvOpacity = linkNum($("#cvOpacity"), (v) => cvEdit("opacity", (o) => (o.opacity = v / 100)));
 cvNums.cvBgSize = linkNum($("#cvBgSize"), (v) => {
   if (!CV.doc.bg) return;
-  cvSnap("bgSize");
+  cvSnap("hist.cvBgSize", "bgSize");
   CV.doc.bg.scale = (cvFitScale(CV.doc.bg) * v) / 100;
   cvChanged();
 });
@@ -647,7 +699,7 @@ $("#cvTpl").onchange = (e) => {
   const n = e.target.value;
   if (n) localStorage.setItem("cvTpl", n);
   else localStorage.removeItem("cvTpl");     // new text gets the plain default look
-  if (n) cvEdit("", (o) => Object.assign(o, cvLook(CV.tpls[n])));
+  if (n) cvEdit("", (o) => Object.assign(o, cvLook(CV.tpls[n])), "hist.cvTpl", { name: n });
   cvPanelValues();
 };
 $("#cvTplSave").onclick = async () => {
@@ -678,26 +730,25 @@ $("#cvTplDel").onclick = async () => {
 };
 
 $$("#cvRatio button").forEach((b) => (b.onclick = () => {
-  CV.ratio = b.dataset.r;
-  CV.doc.ratio = CV.ratio;
-  cvFillPositions();
+  cvSwap(b.dataset.r);
+  if (CV.sel && !cvLayer(CV.sel)) CV.sel = null;
   cvPanel();
   cvChanged();
 }));
 $$("#cvFill button").forEach((b) => (b.onclick = () => {
-  cvSnap();
+  cvSnap("hist.cvFill");
   CV.doc.fill = b.dataset.fill;
   cvPanel();
   cvChanged();
 }));
-$("#cvFillColor").oninput = (e) => { cvSnap("fillColor"); CV.doc.fill_color = e.target.value; cvChanged(); };
+$("#cvFillColor").oninput = (e) => { cvSnap("hist.cvFill", "fillColor"); CV.doc.fill_color = e.target.value; cvChanged(); };
 $$("#cvFmt button").forEach((b) => (b.onclick = () => { CV.doc.fmt = b.dataset.fmt; cvPanel(); cvSave(); }));
 /** Background framing: fill the cover (crop), show all of it, or centre it */
 $$("[data-fit]").forEach((b) => (b.onclick = () => {
   const bg = CV.doc.bg;
   if (!bg) return;
   const [W, H] = CV_SIZE[CV.ratio];
-  cvSnap();
+  cvSnap("hist.cvBgFit");
   if (b.dataset.fit === "cover") bg.scale = Math.max(W / bg.w, H / bg.h);
   if (b.dataset.fit === "contain") bg.scale = Math.min(W / bg.w, H / bg.h);
   bg.at = bg.at || {};
@@ -716,12 +767,13 @@ $("#cvLayers").addEventListener("click", (e) => {
   if (!row) return;
   const id = row.dataset.id, act = e.target.closest("button")?.dataset.act;
   if (!act) { CV.sel = id; cvPanel(); cvDraw(); return; }
+  if (act === "cutout") { CV.sel = id; cvPanel(); cvDraw(); cutOpen(id); return; }
   cvLayerAct(id, act);
 });
 function cvLayerAct(id, act) {
   const L = CV.doc.layers, i = L.findIndex((l) => l.id === id);
   if (i < 0) return;
-  cvSnap();
+  cvSnap({ up: "hist.cvOrder", down: "hist.cvOrder", del: "hist.cvDel", dup: "hist.cvDup" }[act] || "hist.cover", "", { s: cvName(L[i]) });
   if (act === "up" && i < L.length - 1) [L[i], L[i + 1]] = [L[i + 1], L[i]];
   if (act === "down" && i > 0) [L[i], L[i - 1]] = [L[i - 1], L[i]];
   if (act === "del") { L.splice(i, 1); if (CV.sel === id) CV.sel = null; }
@@ -753,19 +805,48 @@ for (const ev of ["seeked", "timeupdate", "loadeddata"]) video.addEventListener(
 // Export: draw at full size, download it, and keep a copy in the project (cover/export_16x9.jpg ...)
 // ---------------------------------------------------------------------------
 async function cvRender(ratio, fmt) {
-  const keep = CV.ratio;
-  CV.ratio = ratio;
-  cvFillPositions();
-  const [W, H] = CV_SIZE[ratio];
+  const [W, H] = CV_SIZE[ratio], L = cvLayoutOf(ratio);
   // everything drawn must be loaded first
-  const srcs = [CV.doc.bg && CV.doc.bg.src, ...CV.doc.layers.filter((l) => l.type === "image").map((l) => l.src)].filter(Boolean);
+  const srcs = [L.bg && L.bg.src, ...L.layers.filter((l) => l.type === "image").map((l) => l.src)].filter(Boolean);
   await Promise.all(srcs.map((s) => { cvImg(s); const im = CV.imgs.get(s); return im.complete ? null : new Promise((r) => { im.addEventListener("load", r, { once: true }); im.addEventListener("error", r, { once: true }); }); }));
-  await Promise.all(CV.doc.layers.filter((l) => l.type === "text").map((l) => document.fonts.load(`${l.bold ? 700 : 400} 60px "${l.font}"`, l.text || "字")));
+  const texts = L.layers.filter((l) => l.type === "text");
+  await Promise.all(texts.map((l) => document.fonts.load(`${l.bold ? 700 : 400} 60px "${l.font}"`, l.text || "字")));
+  for (const l of texts) { delete fontScaleCache[l.font + l.bold]; delete fontScaleCache[l.font + !!l.bold]; }
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
+  const keep = CV.ratio;
+  cvSwap(ratio);   // drawn with that ratio's own layout (nothing awaited while it is swapped in)
   cvPaint(c.getContext("2d"), W, H);
-  CV.ratio = keep;
+  cvSwap(keep);
   return new Promise((res) => c.toBlob(res, fmt === "png" ? "image/png" : "image/jpeg", 0.92));
+}
+/** Keep an export in the project (cover/export_16x9.jpg ...), noting the layout it was made from */
+async function cvKeepExport(r, blob, fmt) {
+  await api(`/api/projects/${CV.pid}/cover/export?ratio=${CV_KEY[r]}&fmt=${fmt}`, { method: "POST", body: blob });
+  CV.doc.exported = { ...(CV.doc.exported || {}), [r]: cvSig(r) };
+  cvSave();
+}
+/** For publishing (autopub.js): per ratio, how its kept export stands: ok (made from the layout as it is now), old
+ *  (the layout changed since, or it was never exported, or exported before this was noted), empty (nothing on that
+ *  layout), none (that ratio has no layout of its own yet: its export, if there is one, stays as it is) */
+async function coverExportState() {
+  await cvLoad();
+  const d = CV.doc;
+  if (!d) return {};
+  const ex = d.exported || {};
+  return Object.fromEntries(Object.keys(CV_SIZE).map((r) => {
+    if (r !== CV.ratio && !(d.layouts && d.layouts[r])) return [r, "none"];
+    const L = cvLayoutOf(r);
+    return [r, !L.bg && !L.layers.length ? "empty" : ex[r] === cvSig(r) ? "ok" : "old"];
+  }));
+}
+/** For publishing: export these ratios again from the cover as it is now (kept in the project, not downloaded) */
+async function coverRefreshExports(ratios) {
+  await cvLoad();
+  if (!CV.doc) return;
+  const fmt = CV.doc.fmt || "jpg";
+  for (const r of ratios) await cvKeepExport(r, await cvRender(r, fmt), fmt);
+  await coverFlush();
 }
 async function cvExport(ratios) {
   if (!CV.doc) return;
@@ -778,7 +859,7 @@ async function cvExport(ratios) {
     a.download = `${stem}_${tr("cover.fileTag")}_${CV_KEY[r]}.${fmt}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    api(`/api/projects/${CV.pid}/cover/export?ratio=${CV_KEY[r]}&fmt=${fmt}`, { method: "POST", body: blob }).catch((e) => toast(e.message, true));
+    cvKeepExport(r, blob, fmt).catch((e) => toast(e.message, true));
     const mb = blob.size / 1048576;
     toast(tr("cover.exported", { r, w: W, h: H, mb: mb.toFixed(1) }) + (mb > 2 ? tr("cover.bigForYt") : ""));
   }
@@ -803,11 +884,6 @@ $("#btnCover").onclick = async () => {
 function coverKey(e, typing) {
   if (!CV.on || !CV.doc) return false;
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && !typing && (e.key === "z" || e.key === "Z" || e.key === "y")) {
-    e.preventDefault();
-    cvUndo(e.key === "z" && !e.shiftKey);
-    return true;
-  }
   if (typing) return false;
   const o = CV.sel && cvLayer(CV.sel);
   if (mod && e.code === "KeyD" && o && o !== CV.doc.bg) { e.preventDefault(); cvLayerAct(o.id, "dup"); return true; }
@@ -819,7 +895,7 @@ function coverKey(e, typing) {
   if (o && e.key.startsWith("Arrow")) {
     e.preventDefault();
     const s = e.shiftKey ? 10 : 1, at = cvPos(o);
-    cvSnap("nudge");
+    cvSnap("hist.cvMove", "nudge", { s: cvName(o) });
     o.at[CV.ratio] = { x: at.x + (e.key === "ArrowLeft" ? -s : e.key === "ArrowRight" ? s : 0),
                        y: at.y + (e.key === "ArrowUp" ? -s : e.key === "ArrowDown" ? s : 0) };
     cvChanged();
@@ -828,4 +904,280 @@ function coverKey(e, typing) {
   if (e.key === "Escape" && CV.sel) { CV.sel = null; cvPanel(); cvDraw(); return true; }
   if (mod && e.code === "KeyB") { e.preventDefault(); return true; }
   return !mod && ["KeyI", "KeyO", "KeyB", "KeyQ", "KeyW", "KeyR", "KeyP"].includes(e.code);
+}
+
+// ---------------------------------------------------------------------------
+// Cut out: keep only the subject of a picture (or of the background frame), with models on this computer
+// (studio/cutout.py). "Cut out the subject" finds the main subject by itself; clicks pick one thing (green: keep,
+// red: leave out) or a box does; or the vision model finds what is described in words and boxes it. The window
+// shows what would be kept; "Use it" makes a new picture (transparent PNG, cropped) and puts it exactly where the
+// subject was: in place of the picture, or as a new picture just above the background, so it can be put on
+// another background. One undo step.
+// ---------------------------------------------------------------------------
+const CUT = { target: null, src: null, img: null, mode: "pick", points: [], box: null, maskImg: null, ok: false,
+              tool: "keep", seq: 0, busy: 0, drag: null, status: null, read: new Set(), k: 1 };
+
+async function cutOpen(target) {
+  const o = target === "bg" ? CV.doc.bg : cvLayer(target);
+  if (!o || !o.src) return;
+  try {
+    if (!CUT.status || !CUT.status.auto || !CUT.status.pick) CUT.status = await api("/api/cutout");
+  } catch (e) { return toast(e.message, true); }
+  if (!CUT.status.auto && !CUT.status.pick) return toast(tr("cut.noModel"), true);
+  Object.assign(CUT, { target, src: o.src, mode: "pick", points: [], box: null, maskImg: null, ok: false, drag: null });
+  CUT.seq++;
+  $("#cutAuto").disabled = !CUT.status.auto;
+  $$("#cutTool button").forEach((b) => (b.disabled = !CUT.status.pick));
+  $("#cutFind").disabled = !CUT.status.pick || !CUT.status.find;
+  $("#cutText").disabled = $("#cutFind").disabled;
+  const f = CUT.status.find;
+  $("#cutFind").title = f ? tr("cut.findCost", { model: f.model, tokens: f.tokens.toLocaleString(), cost: f.cost != null ? tr("ai.costPart", { cost: f.cost.toFixed(4) }) : "" })
+    : (CUT.status.note || "");
+  $("#cutFine").disabled = !CUT.status.auto;
+  $("#cutText").value = "";
+  cutInfo(tr("cut.start"));
+  cutButtons();
+  $("#cutModal").classList.remove("hidden");
+  CUT.img = new Image();
+  CUT.img.onload = () => { cutFit(); cutDraw(); };
+  CUT.img.src = cvFile(o.src);
+}
+function cutClose() {
+  CUT.seq++;
+  $("#cutModal").classList.add("hidden");
+}
+function cutOn() { return !$("#cutModal").classList.contains("hidden"); }
+/** The picture as big as the window allows */
+function cutFit() {
+  const im = CUT.img, st = $("#cutStage");
+  if (!im || !im.naturalWidth) return;
+  const maxW = st.clientWidth || 900, maxH = Math.max(240, window.innerHeight * 0.62);
+  CUT.k = Math.min(maxW / im.naturalWidth, maxH / im.naturalHeight, 1.5);
+  const c = $("#cutCanvas"), dpr = window.devicePixelRatio || 1;
+  c.style.width = Math.round(im.naturalWidth * CUT.k) + "px";
+  c.style.height = Math.round(im.naturalHeight * CUT.k) + "px";
+  c.width = Math.round(im.naturalWidth * CUT.k * dpr);
+  c.height = Math.round(im.naturalHeight * CUT.k * dpr);
+}
+window.addEventListener("resize", () => { if (cutOn()) { cutFit(); cutDraw(); } });
+const cutShade = document.createElement("canvas");
+function cutDraw() {
+  const c = $("#cutCanvas"), g = c.getContext("2d"), W = c.width, H = c.height, im = CUT.img;
+  if (!im || !im.naturalWidth) return;
+  const s = W / im.naturalWidth;   // picture pixels -> canvas pixels
+  g.clearRect(0, 0, W, H);
+  g.drawImage(im, 0, 0, W, H);
+  if (CUT.maskImg) {   // what is left out goes dark: a dark layer with the kept part taken out of it
+    cutShade.width = W; cutShade.height = H;
+    const d = cutShade.getContext("2d");
+    d.globalCompositeOperation = "source-over";
+    d.fillStyle = "rgba(8, 10, 14, .68)";
+    d.fillRect(0, 0, W, H);
+    d.globalCompositeOperation = "destination-out";
+    d.drawImage(CUT.maskImg, 0, 0, W, H);
+    g.drawImage(cutShade, 0, 0);
+  }
+  const box = CUT.drag || CUT.box;
+  if (box) {
+    g.save();
+    g.lineWidth = 2 * (window.devicePixelRatio || 1);
+    g.setLineDash([8, 6]);
+    g.strokeStyle = "#ffd34d";
+    g.strokeRect(box[0] * s, box[1] * s, (box[2] - box[0]) * s, (box[3] - box[1]) * s);
+    g.restore();
+  }
+  const r = 7 * (window.devicePixelRatio || 1);
+  for (const [x, y, keep] of CUT.points) {
+    g.beginPath();
+    g.arc(x * s, y * s, r, 0, Math.PI * 2);
+    g.fillStyle = keep ? "#3ecf8e" : "#ff5a5a";
+    g.fill();
+    g.lineWidth = 2;
+    g.strokeStyle = "#fff";
+    g.stroke();
+  }
+}
+function cutInfo(text, err = false) {
+  $("#cutInfo").textContent = text;
+  $("#cutInfo").classList.toggle("err", err);
+}
+function cutButtons() {
+  $("#cutApply").disabled = !CUT.ok || CUT.busy > 0;
+  $$("#cutTool button").forEach((b) => b.classList.toggle("on", b.dataset.t === CUT.tool));
+  $("#cutCanvas").style.cursor = CUT.tool === "box" ? "crosshair" : "pointer";
+}
+/** Ask what would be kept now (newer asks win: an answer to an older one is dropped) */
+async function cutAsk() {
+  const seq = ++CUT.seq;
+  if (CUT.mode === "pick" && !CUT.box && !CUT.points.some((p) => p[2])) {
+    Object.assign(CUT, { maskImg: null, ok: false });
+    cutInfo(tr(CUT.points.length ? "cut.needKeep" : "cut.start"));
+    cutButtons();
+    cutDraw();
+    return;
+  }
+  const first = CUT.mode === "pick" && !CUT.read.has(CUT.src);
+  cutInfo(tr(CUT.mode === "auto" ? "cut.working" : first ? "cut.reading" : "cut.picking"));
+  CUT.busy++;
+  cutButtons();
+  try {
+    const r = await api(`/api/projects/${CV.pid}/cover/cutout/mask`, {
+      json: { src: CUT.src, mode: CUT.mode, points: CUT.points, box: CUT.box },
+    });
+    if (seq !== CUT.seq) return;
+    if (CUT.mode === "pick") CUT.read.add(CUT.src);
+    const m = new Image();
+    await new Promise((ok, bad) => { m.onload = ok; m.onerror = bad; m.src = r.mask; });
+    if (seq !== CUT.seq) return;
+    Object.assign(CUT, { maskImg: m, ok: true });
+    cutInfo(tr("cut.picked", { p: Math.round(r.area * 100) }));
+  } catch (e) {
+    if (seq !== CUT.seq) return;
+    Object.assign(CUT, { maskImg: null, ok: false });
+    cutInfo(e.message, true);
+  } finally {
+    CUT.busy--;
+    cutButtons();
+    if (seq === CUT.seq) cutDraw();
+  }
+}
+/** Where on the picture (its own pixels) the mouse is */
+function cutAt(e) {
+  const r = $("#cutCanvas").getBoundingClientRect(), im = CUT.img;
+  return [Math.min(im.naturalWidth, Math.max(0, ((e.clientX - r.left) / r.width) * im.naturalWidth)),
+          Math.min(im.naturalHeight, Math.max(0, ((e.clientY - r.top) / r.height) * im.naturalHeight))];
+}
+$("#cutCanvas").addEventListener("contextmenu", (e) => e.preventDefault());
+$("#cutCanvas").addEventListener("pointerdown", (e) => {
+  if (!CUT.img || !CUT.img.naturalWidth || !CUT.status.pick) return;
+  const [x, y] = cutAt(e);
+  if (CUT.tool === "box" && e.button === 0) {
+    CUT.drag = [x, y, x, y];
+    $("#cutCanvas").setPointerCapture(e.pointerId);
+    return;
+  }
+  if (e.button !== 0 && e.button !== 2) return;
+  if (CUT.mode === "auto") Object.assign(CUT, { mode: "pick", maskImg: null, ok: false });
+  // Clicking on a point takes it away
+  const near = 12 / (CUT.k || 1), i = CUT.points.findIndex(([px, py]) => Math.hypot(px - x, py - y) <= near);
+  if (i >= 0) CUT.points.splice(i, 1);
+  else CUT.points.push([Math.round(x), Math.round(y), e.button === 2 || CUT.tool === "drop" ? 0 : 1]);
+  cutDraw();
+  cutAsk();
+});
+$("#cutCanvas").addEventListener("pointermove", (e) => {
+  if (!CUT.drag) return;
+  const [x, y] = cutAt(e);
+  CUT.drag = [CUT.drag[0], CUT.drag[1], x, y];
+  cutDraw();
+});
+$("#cutCanvas").addEventListener("pointerup", () => {
+  const d = CUT.drag;
+  if (!d) return;
+  CUT.drag = null;
+  const b = [Math.min(d[0], d[2]), Math.min(d[1], d[3]), Math.max(d[0], d[2]), Math.max(d[1], d[3])];
+  if ((b[2] - b[0]) * CUT.k < 6 || (b[3] - b[1]) * CUT.k < 6) { cutDraw(); return; }
+  if (CUT.mode === "auto") CUT.points = [];
+  Object.assign(CUT, { mode: "pick", box: b.map(Math.round) });
+  cutAsk();
+});
+$$("#cutTool button").forEach((b) => (b.onclick = () => { CUT.tool = b.dataset.t; cutButtons(); }));
+$("#cutAuto").onclick = () => {
+  Object.assign(CUT, { mode: "auto", points: [], box: null });
+  cutDraw();
+  cutAsk();
+};
+$("#cutReset").onclick = () => {
+  Object.assign(CUT, { mode: "pick", points: [], box: null, maskImg: null, ok: false });
+  CUT.seq++;
+  cutInfo(tr("cut.start"));
+  cutButtons();
+  cutDraw();
+};
+async function cutFind() {
+  const text = $("#cutText").value.trim();
+  if (!text) return cutInfo(tr("cut.needText"), true);
+  const seq = ++CUT.seq;
+  cutInfo(tr("cut.finding"));
+  CUT.busy++;
+  cutButtons();
+  try {
+    const r = await api(`/api/projects/${CV.pid}/cover/cutout/find`, { json: { src: CUT.src, text } });
+    if (seq !== CUT.seq) return;
+    Object.assign(CUT, { mode: "pick", points: [], box: r.box });
+    cutDraw();
+    CUT.busy--;
+    await cutAsk();
+    CUT.busy++;
+    const u = r.usage;
+    if (CUT.ok) cutInfo(tr("cut.found", { model: r.model, tokens: (u.prompt + u.completion).toLocaleString(),
+                                          cost: u.cost != null ? tr("ai.costPart", { cost: u.cost.toFixed(4) }) : "" }));
+  } catch (e) {
+    if (seq === CUT.seq) cutInfo(e.message, true);
+  } finally {
+    CUT.busy--;
+    cutButtons();
+  }
+}
+$("#cutFind").onclick = cutFind;
+$("#cutText").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); cutFind(); } });
+$("#cutApply").onclick = async () => {
+  if (!CUT.ok) return;
+  const target = CUT.target, fine = $("#cutFine").checked && CUT.status.auto;
+  cutInfo(tr(CUT.mode === "pick" && fine ? "cut.applyingFine" : "cut.applying"));
+  CUT.busy++;
+  cutButtons();
+  try {
+    const r = await api(`/api/projects/${CV.pid}/cover/cutout/apply`, {
+      json: { src: CUT.src, mode: CUT.mode, points: CUT.points, box: CUT.box, fine },
+    });
+    if (!cutOn() || CUT.target !== target) return;
+    cvPlaceCut(target, r);
+    cutClose();
+    toast(tr(target === "bg" ? "cut.doneBg" : "cut.done"));
+  } catch (e) {
+    cutInfo(e.message, true);
+  } finally {
+    CUT.busy--;
+    cutButtons();
+  }
+};
+$("#cutCancel").onclick = cutClose;
+$("#cutClose").onclick = cutClose;
+/** Put the cut where the subject was: in place of the picture, or as a picture just above the background */
+function cvPlaceCut(target, r) {
+  const src = target === "bg" ? CV.doc.bg : cvLayer(target);
+  if (!src) return;
+  cvSnap("hist.cvCutout", "", { s: target === "bg" ? tr("cover.layerBg") : cvName(src) });
+  const moved = (at) => ({ x: at.x + (r.x + r.w / 2 - src.w / 2) * src.scale, y: at.y + (r.y + r.h / 2 - src.h / 2) * src.scale });
+  const at = {};
+  for (const ratio of Object.keys(CV_SIZE)) {
+    if (src.at && src.at[ratio]) at[ratio] = moved(src.at[ratio]);
+  }
+  if (!at[CV.ratio]) at[CV.ratio] = moved(cvPos(src));
+  if (target === "bg") {
+    const ly = { id: cvId(), type: "image", src: r.name, w: r.w, h: r.h, scale: src.scale, opacity: 1, at };
+    CV.doc.layers.unshift(ly);   // the lowest layer: text stays on top of it
+    CV.sel = ly.id;
+  } else {
+    Object.assign(src, { src: r.name, w: r.w, h: r.h, at });
+  }
+  cvPanel();
+  cvChanged();
+}
+$("#cvCutImg").onclick = () => CV.sel && cutOpen(CV.sel);
+$("#cvCutBg").onclick = () => cutOpen("bg");
+$("#cvCutFloat").onclick = () => CV.sel && cutOpen(CV.sel);
+/** Keys while the window is open (app.js keydown, first): Esc closes it, Ctrl+Z takes the last point away; the
+ *  editor's keys do nothing behind it */
+function cutKey(e, typing) {
+  if (!cutOn()) return false;
+  if (e.key === "Escape") { cutClose(); return true; }
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ" && !typing) {
+    e.preventDefault();
+    if (CUT.points.length) { CUT.points.pop(); cutDraw(); cutAsk(); }
+    else if (CUT.box) { CUT.box = null; cutDraw(); cutAsk(); }
+    return true;
+  }
+  return !typing;
 }

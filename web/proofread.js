@@ -50,7 +50,7 @@ function hasEnglish() { return state.cues.some((c) => (c.en || "").trim()); }
 function applyFixes(list) {
   list = list.filter((f) => fixState(f) === "open");
   if (!list.length) return;
-  snapshot();
+  snapshot("hist.fixApply", { n: list.length }, "subs");
   for (const f of list) {
     const c = fixCue(f);
     // A fix to the Chinese leaves en_from alone: the line is then marked "Chinese changed since the translation"
@@ -64,7 +64,7 @@ function applyFixes(list) {
 function undoFix(f) {
   const c = fixCue(f);
   if (!c || fixState(f) !== "done") return;
-  snapshot();
+  snapshot("hist.fixUndo", { s: histShort(c.text) }, "subs");
   if (f.lang === "en") c.en = c.en.replace(f.right, f.wrong);
   else c.text = c.text.replace(f.right, f.wrong);
   renderCues();
@@ -248,8 +248,10 @@ async function followSubAi(pid, jid, kind) {
     } else {
       const p = await api(`/api/projects/${pid}`);
       if (!here()) return;
+      snapshot("hist.translate", null, "subs");   // app.js: the English can be taken back
       mergeTranslations(p.cues || []);
       if ((state.style.lang || "zh") === "zh") {
+        styleSnap("", "hist.styleLang");
         state.style.lang = "both";   // translated to show it: switch to bilingual (style tab can change it back)
         fillStyleForm();
         toast(tr("trans.shown"));

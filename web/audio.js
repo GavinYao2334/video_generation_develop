@@ -314,8 +314,8 @@ function playTake(k) {
 // ---------------------------------------------------------------------------
 // Changing takes and mutes (each change can be undone)
 // ---------------------------------------------------------------------------
-function audioEdit(fn) {
-  snapshot();   // app.js: cues, cuts and audio together
+function audioEdit(fn, label = "hist.audio") {
+  snapshot(label, null, "audio");   // app.js: cues, cuts and audio together
   fn();
   afterAudioEdit();
 }
@@ -325,7 +325,7 @@ function afterAudioEdit() {
   renderTakeList();
 }
 function deleteTake(id) {
-  audioEdit(() => { state.audio.takes = state.audio.takes.filter((k) => k.id !== id); });
+  audioEdit(() => { state.audio.takes = state.audio.takes.filter((k) => k.id !== id); }, "hist.takeDel");
   if (AUD.sel === id) AUD.sel = null;
   toast(tr("take.deleted"));
 }
@@ -342,7 +342,7 @@ function setMute(a, b, kind) {
     }
     if (kind !== "keep") m.push([a, b, kind]);
     state.audio.mutes = m.filter(([s, e]) => e - s > 0.01).sort((x, y) => x[0] - y[0]);
-  });
+  }, "hist.mute");
 }
 /** Room for a re-recording of a..b: it must not run into the re-recorded lines around it (lo..hi); `drop` are the
  *  takes it replaces (of the same line, or the one being recorded again) */
@@ -646,7 +646,7 @@ async function finishRec() {
     }
     delete k.lead;
     state.audio.takes.push(k);
-  });
+  }, mode === "fix" ? "hist.recFix" : "hist.recVoice");
   if (mode === "fix") renderCues();   // app.js: the line's text may have changed
   AUD.sel = k.id;
   loadBuf(k);

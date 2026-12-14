@@ -11,6 +11,7 @@
 <svg class="sprite" aria-hidden="true">
   <symbol id="i-in" viewBox="0 0 24 24"><path d="M11 4c-2.2 0-3.2 1-3.2 3v2.2c0 1.7-1 2.8-2.8 2.8 1.8 0 2.8 1.1 2.8 2.8V17c0 2 1 3 3.2 3"/><path d="M14 8v8"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M13 4c2.2 0 3.2 1 3.2 3v2.2c0 1.7 1 2.8 2.8 2.8-1.8 0-2.8 1.1-2.8 2.8V17c0 2-1 3-3.2 3"/><path d="M10 8v8"/></symbol>
+  <symbol id="i-cutout" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 17.5c.7-2.4 2.4-3.7 4.5-3.7s3.8 1.3 4.5 3.7"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.8"/><circle cx="6" cy="18" r="2.8"/><path d="M8.2 7.8 20 19M8.2 16.2 20 5"/></symbol>
   <symbol id="i-restore" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
   <symbol id="i-restore-all" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v5h5"/></symbol>
@@ -33,6 +34,8 @@
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
 </svg>
 <!-- Translatable text: data-i18n / data-i18n-html / data-i18n-title keys from i18n.js.
@@ -43,6 +46,16 @@
   </div>
   <div class="proj-name" id="projName"></div>
   <div class="top-actions">
+    <!-- Undo / redo for the whole project, and the list of steps (history.js); shown while a project is open -->
+    <div class="hist-box hidden" id="histBox">
+      <button class="btn ghost icon" id="btnUndo" disabled data-i18n-title="hist.undoTip" title="撤销（Ctrl+Z）"><svg class="ic"><use href="#i-undo"/></svg></button>
+      <button class="btn ghost icon" id="btnRedo" disabled data-i18n-title="hist.redoTip" title="重做（Ctrl+Y）"><svg class="ic"><use href="#i-redo"/></svg></button>
+      <button class="btn ghost" id="btnHist" data-i18n="hist.title">历史记录</button>
+      <div class="hist-pop hidden" id="histPop">
+        <div class="hist-head"><b data-i18n="hist.title">历史记录</b><span data-i18n="hist.help">点哪一步，就回到刚做完那一步的样子；灰色的是撤销掉的，还能点回去。字幕、剪辑、样式、封面、标题都算在里面，按做的先后排。换项目或刷新页面后清空。</span></div>
+        <div class="hist-list" id="histList"></div>
+      </div>
+    </div>
     <span class="pill" id="modelPill" data-i18n="model.checking">模型：检查中</span>
     <button class="btn ghost" id="btnHotwords" data-i18n="top.hotwords">热词 / 纠错表</button>
     <button class="btn ghost icon" id="btnSettings" data-i18n-title="top.settings" title="设置">⚙</button>
@@ -279,6 +292,7 @@
         <canvas id="cvCanvas"></canvas>
         <div class="cv-empty hidden" id="cvEmpty" data-i18n="cover.empty">在下面的进度条上挑一帧，点右边的“用这一帧作背景”；也可以把电脑里的图片直接拖到这里。</div>
         <span class="cv-size" id="cvSizeTag"></span>
+        <button class="btn small primary cv-cut-float hidden" id="cvCutFloat" data-i18n-title="cut.floatTip" title="只留下这张图里的人或东西（双击图片也可以）"><svg class="ic"><use href="#i-cutout"/></svg><span data-i18n="cut.open">抠图</span></button>
       </div>
       <!-- While recording (audio.js): countdown, the line to say, the clock -->
       <div class="rec-overlay hidden" id="recOverlay">
@@ -358,7 +372,7 @@
       <button class="tab" data-tab="clip" data-i18n="tab.clip">剪辑</button>
       <button class="tab" data-tab="style" data-i18n="tab.style">样式</button>
       <button class="tab" data-tab="cover" data-i18n="tab.cover">封面</button>
-      <button class="tab" data-tab="publish" data-i18n="tab.publish">标题</button>
+      <button class="tab" data-tab="publish" data-i18n="tab.publish">发布</button>
       <button class="tab" data-tab="export" data-i18n="tab.export">导出</button>
     </nav>
 
@@ -581,6 +595,8 @@
         <button class="btn small ghost" data-fit="cover" data-i18n="cover.fitCover">铺满</button>
         <button class="btn small ghost" data-fit="contain" data-i18n="cover.fitContain">完整显示</button>
         <button class="btn small ghost" data-fit="center" data-i18n="cover.center">居中</button></div></div>
+      <div class="row cv-bg-on"><span></span><div class="cv-btns">
+        <button class="btn small" id="cvCutBg"><svg class="ic"><use href="#i-cutout"/></svg><span data-i18n="cut.openBg">抠背景里的人或东西</span></button></div></div>
       <div class="row"><label data-i18n="cover.fill">空白处</label>
         <div class="seg-switch" id="cvFill"><button data-fill="blur" class="on" data-i18n="cover.fillBlur">模糊画面</button><button data-fill="color" data-i18n="cover.fillColor">纯色</button></div>
         <input type="color" id="cvFillColor"></div>
@@ -590,7 +606,7 @@
         <button class="btn small" id="cvAddImage" data-i18n="cover.addImage">加图片</button>
         <input type="file" id="cvImageFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></div>
       <div class="cv-layers" id="cvLayers"></div>
-      <p class="note" data-i18n="cover.note">在封面上拖动来移动，拖四个角来放大缩小（文字是改字号），靠近中线会自动对齐；双击文字可以直接改字。方向键微调（按住 Shift 一次 10 像素），Delete 删除，Ctrl+Z 撤销，Ctrl+Y 重做。电脑里的图片（比如透明背景的 PNG）可以直接拖到封面上。两种比例的位置各存一份，大小和样式共用。</p>
+      <p class="note" data-i18n="cover.note">在封面上拖动来移动，拖四个角来放大缩小（文字是改字号），靠近中线会自动对齐；双击文字可以直接改字，双击图片打开抠图。方向键微调（按住 Shift 一次 10 像素），Delete 删除，Ctrl+Z 撤销，Ctrl+Y 重做。电脑里的图片（比如透明背景的 PNG）可以直接拖到封面上。两种比例各有一套布局：第一次切到另一种比例时，从当前这套复制一份，之后两边分开改，互不影响。</p>
       <div class="cv-props hidden" id="cvTextProps">
         <div class="sep"></div>
         <h4 data-i18n="cover.textProps">选中的文字</h4>
@@ -622,6 +638,7 @@
         <h4 data-i18n="cover.imageProps">选中的图片</h4>
         <div class="row"><label data-i18n="cover.imgSize">大小</label><input type="range" id="cvImgSize" min="5" max="200"><span class="num"><input type="number" data-min="1" data-max="1000"><i>%</i></span></div>
         <div class="row"><label data-i18n="cover.opacity">不透明度</label><input type="range" id="cvOpacity" min="0" max="100"><span class="num"><input type="number" data-min="0" data-max="100"><i>%</i></span></div>
+        <div class="cv-btns"><button class="btn small" id="cvCutImg"><svg class="ic"><use href="#i-cutout"/></svg><span data-i18n="cut.openImg">抠图：只留下图里的人或东西</span></button></div>
       </div>
       <div class="sep"></div>
       <h4 data-i18n="cover.export">导出</h4>
@@ -634,8 +651,8 @@
          written by the text model from the subtitles left in the cut -->
     <div class="panel hidden" data-panel="publish">
       <div class="row"><label data-i18n="pub.platform">平台</label>
-        <div class="seg-switch" id="pubPlatform"><button data-p="bili" class="on" data-i18n="pub.bili">B 站</button><button data-p="yt">YouTube</button></div></div>
-      <p class="note" data-i18n="pub.note">标题和简介由大模型读字幕来写（只用剪辑后保留的部分），每次会产生少量费用。B 站和 YouTube 各有一份。写好的可以直接改，会自动保存在项目里，以后自动发布时用。</p>
+        <div class="seg-switch" id="pubPlatform"><button data-p="bili" class="on" data-i18n="pub.bili">B 站</button><button data-p="yt">YouTube</button><button data-p="xhs" data-i18n="pub.xhs">小红书</button></div></div>
+      <p class="note" data-i18n="pub.note">标题、简介和标签由大模型读字幕来写（只用剪辑后保留的部分），每次会产生少量费用。B 站、YouTube、小红书各有一份。写好的可以直接改，会自动保存在项目里，发布时用。</p>
       <p class="hint" id="pubEst"></p>
 
       <div class="pub-form" id="pubBili">
@@ -655,36 +672,109 @@
         <textarea id="pubDesc" rows="10" maxlength="5000" data-i18n-placeholder="pub.descPh" placeholder="简介写在这里：点“生成简介”，或者自己写"></textarea>
         <div class="pub-line"><span class="pub-count" id="pubDescCount"></span>
           <button class="btn small ghost" data-copy="#pubDesc" data-i18n="pub.copy">复制</button></div>
+        <label class="pub-label" for="pubTags" data-i18n="pub.tagsH">标签（生成简介时一起写）</label>
+        <div class="pub-line"><input type="text" id="pubTags" data-i18n-placeholder="pub.tagsPh" placeholder="用逗号分开，比如：大理, 慢生活, 小院改造">
+          <button class="btn small ghost" data-copy="#pubTags" data-i18n="pub.copy">复制</button></div>
+        <span class="pub-count" id="pubTagsCount"></span>
       </div>
 
       <div class="pub-form hidden" id="pubYt">
-        <p class="hint" data-i18n="pub.ytNote">YouTube 的标题和简介都有中文、英文两份。英文是写给不懂中文的观众看的，不是逐字翻译。可以分别复制，也可以复制中英合并的（标题是“中文 | English”，简介中文在前、英文在后）。</p>
+        <p class="hint" data-i18n="pub.ytNote">YouTube 的标题有英文、中文两份（英文是写给不懂中文的观众看的）；简介用 B 站的中文简介翻译成英文。发布和“复制合并”时都是英文在前：标题是“English | 中文”，简介英文在前、中文在后。</p>
         <h4 data-i18n="pub.titleH">标题</h4>
         <textarea id="ytTitlePrompt" rows="2" data-i18n-placeholder="pub.ytTitlePromptPh" placeholder="要求（可不填），比如：英文标题突出 slow living；带上 Dali；语气轻松一点"></textarea>
         <div class="cv-btns"><button class="btn primary small" id="ytGenTitles" data-i18n="pub.genTitlesYt">生成 5 组标题（中英）</button>
           <button class="btn small ghost hidden" id="ytClear" data-i18n="pub.clear">清空候选</button></div>
         <div class="pub-cands" id="ytCands"></div>
         <label class="pub-label" data-i18n="pub.ytChosen">用这组标题（点上面的候选，或者自己写）</label>
-        <div class="pub-line"><span class="pub-tag">中</span><input type="text" id="ytTitleZh" maxlength="100" data-i18n-placeholder="pub.titleZhPh" placeholder="中文标题">
-          <button class="btn small ghost" data-copy="#ytTitleZh" data-i18n="pub.copy">复制</button></div>
         <div class="pub-line"><span class="pub-tag">EN</span><input type="text" id="ytTitleEn" maxlength="100" data-i18n-placeholder="pub.titleEnPh" placeholder="英文标题">
           <button class="btn small ghost" data-copy="#ytTitleEn" data-i18n="pub.copy">复制</button></div>
+        <div class="pub-line"><span class="pub-tag">中</span><input type="text" id="ytTitleZh" maxlength="100" data-i18n-placeholder="pub.titleZhPh" placeholder="中文标题">
+          <button class="btn small ghost" data-copy="#ytTitleZh" data-i18n="pub.copy">复制</button></div>
         <div class="pub-line"><span class="pub-count" id="ytTitleCount"></span>
-          <button class="btn small ghost" id="ytCopyTitleBoth" data-i18n="pub.copyBoth">复制中英合并</button></div>
+          <button class="btn small ghost" id="ytCopyTitleBoth" data-i18n="pub.copyBoth">复制合并（英文在前）</button></div>
         <div class="sep"></div>
         <h4 data-i18n="pub.descH">简介</h4>
-        <textarea id="ytDescPrompt" rows="2" data-i18n-placeholder="pub.ytDescPromptPh" placeholder="要求（可不填），比如：英文简介开头先说大理在哪里；中文 150 字以内"></textarea>
-        <div class="cv-btns"><button class="btn primary small" id="ytGenDesc" data-i18n="pub.genDescYt">生成简介（中英）</button></div>
+        <div class="cv-btns"><button class="btn small" id="ytFromBili" data-i18n="pub.fromBili">用 B 站的简介和标签</button></div>
         <label class="pub-label" for="ytDescZh" data-i18n="pub.descZh">中文简介</label>
-        <textarea id="ytDescZh" rows="8" maxlength="5000" data-i18n-placeholder="pub.descPh" placeholder="简介写在这里：点“生成简介”，或者自己写"></textarea>
+        <textarea id="ytDescZh" rows="8" maxlength="5000" data-i18n-placeholder="pub.descZhPhYt" placeholder="点“用 B 站的简介和标签”，或者自己写"></textarea>
+        <div class="cv-btns"><button class="btn primary small" id="ytTranslate" data-i18n="pub.translate">翻译成英文（简介和标签）</button></div>
         <label class="pub-label" for="ytDescEn" data-i18n="pub.descEn">英文简介</label>
         <textarea id="ytDescEn" rows="8" maxlength="5000" data-i18n-placeholder="pub.descEnPh" placeholder="英文简介"></textarea>
         <div class="pub-line"><span class="pub-count" id="ytDescCount"></span>
-          <button class="btn small ghost" data-copy="#ytDescZh" data-i18n="pub.copyZh">复制中文</button>
           <button class="btn small ghost" data-copy="#ytDescEn" data-i18n="pub.copyEn">复制英文</button>
-          <button class="btn small ghost" id="ytCopyDescBoth" data-i18n="pub.copyBoth">复制中英合并</button></div>
+          <button class="btn small ghost" data-copy="#ytDescZh" data-i18n="pub.copyZh">复制中文</button>
+          <button class="btn small ghost" id="ytCopyDescBoth" data-i18n="pub.copyBoth">复制合并（英文在前）</button></div>
+        <label class="pub-label" for="ytTags" data-i18n="pub.tagsHYt">标签（翻译时加上英文的）</label>
+        <div class="pub-line"><input type="text" id="ytTags" data-i18n-placeholder="pub.tagsPh" placeholder="用逗号分开，比如：大理, 慢生活, 小院改造">
+          <button class="btn small ghost" data-copy="#ytTags" data-i18n="pub.copy">复制</button></div>
+        <span class="pub-count" id="ytTagsCount"></span>
+      </div>
+
+      <div class="pub-form hidden" id="pubXhs">
+        <p class="hint" data-i18n="pub.xhsNote">小红书的标题最多 20 个字，正文最多 1000 字。话题发布时会加在正文最后（#话题）。</p>
+        <h4 data-i18n="pub.titleH">标题</h4>
+        <textarea id="xhsTitlePrompt" rows="2" data-i18n-placeholder="pub.xhsTitlePromptPh" placeholder="要求（可不填），比如：像跟朋友分享；带上“大理”；可以用一个表情"></textarea>
+        <div class="cv-btns"><button class="btn primary small" id="xhsGenTitles" data-i18n="pub.genTitles">生成 5 个标题</button>
+          <button class="btn small ghost hidden" id="xhsClear" data-i18n="pub.clear">清空候选</button></div>
+        <div class="pub-cands" id="xhsCands"></div>
+        <label class="pub-label" for="xhsTitle" data-i18n="pub.chosen">用这个标题（点上面的候选，或者自己写）</label>
+        <div class="pub-line"><input type="text" id="xhsTitle" maxlength="100" data-i18n-placeholder="pub.titlePh" placeholder="视频标题">
+          <button class="btn small ghost" data-copy="#xhsTitle" data-i18n="pub.copy">复制</button></div>
+        <span class="pub-count" id="xhsTitleCount"></span>
+        <div class="sep"></div>
+        <h4 data-i18n="pub.bodyH">正文和话题</h4>
+        <textarea id="xhsDescPrompt" rows="2" data-i18n-placeholder="pub.xhsDescPromptPh" placeholder="要求（可不填），比如：开头一句话说清楚在哪里；多写实用信息；300 字以内"></textarea>
+        <div class="cv-btns"><button class="btn primary small" id="xhsGenDesc" data-i18n="pub.genDescXhs">生成正文和话题</button></div>
+        <textarea id="xhsDesc" rows="10" maxlength="5000" data-i18n-placeholder="pub.bodyPh" placeholder="正文写在这里：点“生成正文和话题”，或者自己写"></textarea>
+        <div class="pub-line"><span class="pub-count" id="xhsDescCount"></span>
+          <button class="btn small ghost" data-copy="#xhsDesc" data-i18n="pub.copy">复制</button></div>
+        <label class="pub-label" for="xhsTags" data-i18n="pub.topicsH">话题</label>
+        <div class="pub-line"><input type="text" id="xhsTags" data-i18n-placeholder="pub.topicsPh" placeholder="用逗号分开，不用写 #，比如：大理, 慢生活">
+          <button class="btn small ghost" id="xhsCopyTopics" data-i18n="pub.copyTopics">复制（带 #）</button></div>
+        <span class="pub-count" id="xhsTagsCount"></span>
       </div>
       <p class="hint" id="pubStatus"></p>
+      <div class="ap" id="apBox">
+        <div class="sep"></div>
+        <h4 id="apH">发布到 B 站</h4>
+        <div class="row"><label data-i18n="ap.account">账号</label><span class="ap-account" id="apAccount">正在读取…</span><span></span></div>
+        <div class="cv-btns"><button class="btn small" id="apLogin" data-i18n="ap.login">登录</button>
+          <button class="btn small ghost hidden" id="apCheck" data-i18n="ap.check">检查登录</button>
+          <button class="btn small ghost hidden" id="apLogout" data-i18n="ap.logout">退出登录</button></div>
+        <div class="ap-setup hidden" id="apYtSetup">
+          <p class="note" data-i18n="ap.ytSetup">第一次用要先在 Google Cloud 做一个自己的“OAuth 客户端”（免费，只做一次）：1. 在 console.cloud.google.com 新建项目，启用“YouTube Data API v3”；2. “OAuth 权限请求页面”选“外部”，填好应用名和邮箱，然后把发布状态改成“正式版”（不改的话每 7 天要重新连接）；3. “凭据”里新建“OAuth 客户端 ID”，类型选“桌面应用”，下载 JSON 文件；4. 在这里选择这个文件，再点“连接 YouTube”，Google 会提示“未经验证的应用”，点“高级”继续即可（这是你自己的应用）。客户端文件和登录信息只保存在这台电脑上。</p>
+          <div class="cv-btns"><button class="btn small" id="apYtClient" data-i18n="ap.ytClient">选择 OAuth 客户端文件…</button>
+            <span class="hint" id="apYtClientState"></span></div>
+          <input type="file" id="apYtClientFile" accept=".json,application/json" hidden>
+        </div>
+        <div class="row"><label for="apVideo" data-i18n="ap.video">视频</label><select id="apVideo"></select><span></span></div>
+        <div class="row"><label for="apCover" data-i18n="ap.cover">封面</label><select id="apCover"></select><span></span></div>
+        <p class="hint ap-sub" id="apCoverNote"></p>
+        <div class="ap-pics" id="apCoverPics"></div>
+        <p class="hint ap-sub" data-i18n="ap.coverHow">封面用的是封面页导出的图（存在这个项目的 cover 文件夹里）。导出以后封面页又改过的，打开这里和发布前会按现在的样子自动重新导出。</p>
+        <div class="row"><label class="inline"><input type="checkbox" id="apSchedOn"> <span data-i18n="ap.schedule">定时发布</span></label>
+          <input type="datetime-local" id="apSched" step="300"><span></span></div>
+        <p class="hint ap-sub" id="apSchedNote"></p>
+        <label class="inline" id="apAiRow"><input type="checkbox" id="apAi"> <span data-i18n="ap.ai">声明含 AI 生成内容</span></label>
+        <div class="ap-yt hidden" id="apYtOpts">
+          <div class="row"><label for="apPrivacy" data-i18n="ap.privacy">公开范围</label><select id="apPrivacy">
+            <option value="public" data-i18n="ap.public">公开</option><option value="unlisted" data-i18n="ap.unlisted">不公开（有链接的人能看）</option>
+            <option value="private" data-i18n="ap.private">私享（只有自己）</option></select><span></span></div>
+          <div class="row"><label for="apCategory" data-i18n="ap.category">类别</label><select id="apCategory"></select><span></span></div>
+          <div class="row"><label for="apTitleMode" data-i18n="ap.titleMode">标题</label><select id="apTitleMode">
+            <option value="both" data-i18n="ap.titleBoth">英文在前“English | 中文”</option>
+            <option value="en" data-i18n="ap.titleEn">只用英文</option>
+            <option value="zh" data-i18n="ap.titleZh">只用中文</option></select><span></span></div>
+          <label class="inline"><input type="checkbox" id="apSynthetic"> <span data-i18n="ap.synthetic">含有看起来像真的 AI 合成或改动的人、事、地方</span></label>
+        </div>
+        <p class="note" id="apHint"></p>
+        <div class="cv-btns"><button class="btn primary" id="apGo">打开 B 站投稿页并填好</button>
+          <button class="btn ghost hidden" id="apStop" data-i18n="ap.stop">停止</button></div>
+        <div class="job hidden" id="apJob"><div class="job-bar"><div></div></div><span></span></div>
+        <div class="ap-result" id="apResult"></div>
+        <h5 class="hidden" id="apRecordsH" data-i18n="ap.records">发布记录</h5>
+        <div class="ap-records" id="apRecords"></div>
+      </div>
     </div>
 
     <!-- Export -->
@@ -825,6 +915,29 @@
 </div>
 
 <!-- Settings -->
+<!-- Cut out (cover.js): keep only the subject of a cover picture; models run on this computer (studio/cutout.py) -->
+<div class="modal hidden" id="cutModal">
+  <div class="modal-box wide cut-box">
+    <div class="modal-head"><span data-i18n="cut.title">抠图</span><button class="btn icon" id="cutClose">✕</button></div>
+    <div class="cut-tools">
+      <button class="btn small primary" id="cutAuto" data-i18n="cut.auto">一键抠主体</button>
+      <div class="seg-switch" id="cutTool"><button data-t="keep" class="on" data-i18n="cut.keep">点要的</button><button data-t="drop" data-i18n="cut.drop">点不要的</button><button data-t="box" data-i18n="cut.box">框选</button></div>
+      <div class="cut-find"><input type="text" id="cutText" maxlength="100" data-i18n-placeholder="cut.textPh" placeholder="或者用文字说要抠什么，比如：右边戴眼镜的男生"><button class="btn small" id="cutFind" data-i18n="cut.find">找</button></div>
+      <button class="btn small ghost" id="cutReset" data-i18n="cut.reset">重来</button>
+    </div>
+    <p class="hint" data-i18n="cut.help">一键抠主体：自动找出画面里的主要人物或东西。只要其中一个：在它上面点一下（绿点），多点几下更准；不要的地方用“点不要的”或右键点（红点）；也可以框一下。再点一下点可以去掉它，Ctrl+Z 去掉最后一个点。</p>
+    <div class="cut-stage" id="cutStage"><canvas id="cutCanvas"></canvas></div>
+    <div class="modal-foot">
+      <span class="hint" id="cutInfo"></span>
+      <div class="cv-btns">
+        <label class="cut-fine" data-i18n-title="cut.fineTip" title="点选或框选的，再用自动抠图的模型把边缘（头发、衣角）修细，多等几秒"><input type="checkbox" id="cutFine" checked> <span data-i18n="cut.fine">精修边缘</span></label>
+        <button class="btn" id="cutCancel" data-i18n="cut.cancel">取消</button>
+        <button class="btn primary" id="cutApply" disabled data-i18n="cut.apply">用抠好的</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal hidden" id="settingsModal">
   <div class="modal-box">
     <div class="modal-head"><span data-i18n="top.settings">设置</span><button class="btn icon" data-close>✕</button></div>
@@ -846,5 +959,7 @@
 <script src="proofread.js"></script>
 <script src="cover.js"></script>
 <script src="publish.js"></script>
+<script src="autopub.js"></script>
+<script src="history.js"></script>
 </body>
 </html>
