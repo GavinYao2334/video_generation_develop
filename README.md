@@ -2,23 +2,65 @@
 
 [English](#english) · [中文](#chinese)
 
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white) ![FFmpeg](https://img.shields.io/badge/FFmpeg-007808?logo=ffmpeg&logoColor=white) ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6)
+
 <a id="english"></a>
 
 ## English
 
-A local tool that adds subtitles to talking-head and vlog short videos. Drop a video into the browser, generate subtitles with one click, proofread, style and rough-cut, then export an SRT file or an MP4 with burned-in subtitles.
+**Subtitle Studio** is a local, browser-based post-production tool for Chinese talking-head videos and vlogs. It takes a raw recording all the way to a published video: subtitles, editing by text, re-recorded lines, a cover, titles, export and publishing. Recognition, editing, audio and rendering run on your own computer. Large models are used only where judgment helps, and every paid call shows an estimate first.
 
-- **Offline and free**: speech recognition uses the Chinese Paraformer model from [FunASR](https://github.com/modelscope/FunASR). It runs on your CPU, needs no dedicated GPU, and your videos never leave your computer.
-- **Line breaks made for short videos**: adjustable characters per line, punctuation removed by default, words never split in half.
-- **WYSIWYG styling**: font, size, color, outline, background box and position, previewed live.
-- **Rough cut**: cut out flubbed sentences by text, cut any time range, or remove pauses in one click. Every cut can be undone or restored, and the original video is never modified.
-- **Export**: SRT subtitles (import into CapCut / Premiere / DaVinci Resolve), or an MP4 with subtitles burned in.
+```mermaid
+flowchart LR
+    V["Video, or vlog clips"] --> R["Recognize<br/>FunASR, on this PC"]
+    R --> P["Proofread, translate<br/>LLM"]
+    P --> C["Cut by text<br/>+ AI edit suggestions"]
+    C --> A["Re-record lines,<br/>voice-over"]
+    A --> S["Style, cover,<br/>titles"]
+    S --> E["Export<br/>FFmpeg"]
+    E --> U["Publish<br/>Bilibili · Xiaohongshu · YouTube"]
+    F["Footage batch"] --> Q["Shot understanding<br/>vision model"]
+    Q --> D["Edit plan<br/>LLM + style template"]
+    D --> X["Render"]
+    X --> C
+```
+
+### Features
+
+- **Subtitles**: one-click offline recognition, line breaking made for short videos, hot words and a corrections list. AI proofreading and English translation. Chinese, English or bilingual subtitles, exported as SRT or burned into an MP4.
+- **Editing by text**: cut sentences from the transcript, cut any range on a zoomable, frame-accurate timeline, remove pauses, split and trim like CapCut. AI edit suggestions find filler words, retakes and off-topic lines, or keep just the best parts. A final-cut view plays the edit without rendering it.
+- **Audio**: re-record a single line in place, matched to the original's tone, loudness and room sound, or add voice-over; mute or lower the original anywhere.
+- **Vlog rough cut**: several clips from one outing, put in shooting order and joined into one video.
+- **Cover maker**: a video frame plus text and pictures, with separate 16:9 and 4:3 layouts, text templates and subject cutout (one click, clicks and boxes, or a description in words).
+- **Titles and publishing**: AI titles, descriptions and tags for Bilibili, YouTube (English and Chinese) and Xiaohongshu. It fills in the Bilibili and Xiaohongshu upload pages in your own browser and leaves the final click to you, and uploads to YouTube through the official API.
+- **Footage to video**: a batch of clips is understood shot by shot, matched to a style template learned from a reference video, planned by the model and rendered as a vertical video.
+- **Undo everywhere**: one history for the whole project, across all tabs. The interface is in English and Chinese.
+
+### How it's built
+
+- **Local first.** Speech recognition (FunASR Paraformer), subject cutout (BiRefNet on ONNX Runtime, SAM 2.1 on transformers) and all FFmpeg work run on the CPU; videos never leave the computer. Models are called through any OpenAI-compatible API (Qwen on Alibaba Cloud Bailian by default).
+- **Models judge, code computes.** Model replies are JSON checked against Pydantic schemas. Problems go back for another try, and whatever the program can work out itself (timings, durations, line numbers) is fixed in code instead of asked again.
+- **Frame-accurate cuts.** Cut points snap to whole frames with the same rounding as the export, so the timeline, the final-cut view and the exported file agree.
+- **One filter graph.** The export mixes the original sound, re-recorded lines, voice-over, mutes and ducking in a single FFmpeg filter graph, and uses Intel Quick Sync encoding when it's available.
+- **Automation with a person in the loop.** Browser filling (Playwright) runs in the user's own Edge profile, and every click passes a guard that refuses publish and submit buttons. YouTube uploads use OAuth 2.0 with PKCE, and resumable uploads that pick up after a dropped connection.
+- **No front-end build.** Plain JavaScript over a FastAPI JSON API: a canvas cover editor that draws at export resolution, Web Audio preview, and a snapshot-based undo history shared by every tab.
+- **Bilingual throughout.** Every interface string and backend message is kept in Chinese and English.
+
+| Layer | Technology |
+|---|---|
+| Backend | Python 3.11+, FastAPI, Uvicorn, background job threads |
+| Front end | HTML, CSS, plain JavaScript, Canvas, Web Audio |
+| Video and audio | FFmpeg / ffprobe, PySceneDetect, OpenCV, Pillow, NumPy |
+| Speech | FunASR Paraformer (local, CPU) |
+| Images | BiRefNet lite (ONNX Runtime), SAM 2.1 small (PyTorch, CPU) |
+| Language and vision models | OpenAI-compatible API (Qwen on Bailian by default), Pydantic |
+| Publishing | Playwright with Edge or Chrome, YouTube Data API v3 |
 
 > Windows 10 / 11 only. Recognition targets Mandarin Chinese; occasional English words are fine.
 >
-> The interface is available in English and Chinese. It follows your browser language at first; switch it any time under **⚙ Settings** in the top-right corner.
+> The home page has three entries: **Subtitle editing** for one recorded video, **Vlog** for several clips from one outing, and **Footage to video** for a batch of clips edited to a style template ([details](#footage-library-footage-to-video)).
 >
-> The second home-page entry, **Footage to video**, edits a batch of clips into a short video following a style template: [footage library](#footage-library-footage-to-video) → shot understanding → style templates → edit plans → rendering, then subtitle editing for the final touches. The shot understanding, templates and edit plans use a paid large-model API (Alibaba Cloud Bailian); everything else runs on this computer.
+> The interface is available in English and Chinese. It follows your browser language at first; switch it any time under **⚙ Settings** in the top-right corner.
 
 ### Installation
 
@@ -289,15 +331,44 @@ Click the icon at the left of the address bar, allow the microphone for this pag
 ### Files
 
 ```
-app.py                 Web backend entry point (FastAPI); only wires things together
-studio/                Backend modules: project storage, recognition, cutting/export, re-recorded lines and voice-over, footage library, shot understanding, style templates, edit plans, rendering, model calls, FFmpeg helpers, background jobs, config, web API
-subtitle.py            Recognition, line breaking, SRT/ASS generation, burning (also usable on its own from the command line)
-web/                   Web front end
-models/                Cutout models (downloaded separately; SOURCES.md lists them)
-启动字幕工作台.bat      Double-click to start
-requirements.txt       Python dependencies
-*.example.*            Templates for hotwords, corrections, style presets and model config
+app.py              FastAPI entry point: mounts the routers and serves the page
+subtitle.py         Recognition, line breaking, SRT/ASS, burn-in (also a command-line tool)
+studio/             Backend
+  api_*.py          HTTP routes, one file per area
+  projects.py       Project storage (workspace/projects/<id>/)
+  jobs.py           Background jobs with progress
+  media.py          FFmpeg / ffprobe helpers, encoder choice
+  llm.py            Model calls: OpenAI-compatible API, JSON checked with Pydantic, token cost
+  asr.py            Speech recognition jobs
+  cutting.py        Cuts and export
+  audio.py          Re-recorded lines and voice-over
+  proofread.py      AI proofreading and translation
+  review.py         AI edit suggestions
+  vlog.py           Vlog rough cut
+  api_cover.py, fonts.py, cutout.py      Cover maker, fonts, subject cutout
+  publish.py, autopub.py, youtube.py     Titles and descriptions, browser filling, YouTube upload
+  library.py, understand.py, templates.py, director.py, render.py
+                    Footage to video: shots, shot understanding, style templates, edit plans, rendering
+  config.py, i18n.py                     Settings, messages in two languages
+web/                Front end (plain JavaScript): app.js is the core; timeline, audio, review, proofread,
+                    cover, publish, autopub, history and i18n each have their own file
+models/             Cutout models (downloaded separately; SOURCES.md lists them)
+启动字幕工作台.bat   Double-click to start
+requirements.txt    Python dependencies
+*.example.*         Templates for hot words, corrections, style presets and model config
 ```
+
+### License
+
+Copyright (C) 2026 GavinYao2334. All rights not granted by the license are reserved.
+
+Subtitle Studio is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You may use, study, change and share it. If you share a changed version, or let other people use a changed version over a network (for example as a website or an online service), you must make its complete source code available to them under the same license.
+
+**Commercial license.** To use this code in closed-source software or in a service without the AGPL-3.0 obligations, a separate commercial license is available from the author. Contact me through [GitHub](https://github.com/GavinYao2334).
+
+**Contributions.** By sending a pull request you agree that your contribution may be distributed both under the AGPL-3.0 and under the author's commercial licenses.
+
+**Third-party parts** keep their own licenses. The Bilibili and Xiaohongshu upload steps follow [social-auto-upload](https://github.com/dreammis/social-auto-upload) and [bilibili-upload-skill](https://github.com/grapeot/bilibili-upload-skill) (both MIT). Models and other software are not part of this repository and keep their own terms: the speech model (downloaded by FunASR from ModelScope on first use), the cutout models ([models/SOURCES.md](models/SOURCES.md)), the Python packages, FFmpeg and any fonts you add.
 
 ---
 
@@ -305,19 +376,59 @@ requirements.txt       Python dependencies
 
 ## 中文
 
-给口播、vlog 短视频自动加字幕的本地工具：在浏览器里拖入视频，一键识别生成字幕，校对、调样式、粗剪，再导出 SRT 或烧录好字幕的 MP4。
+**字幕工作台** 是一个在浏览器里用的本地视频后期工具，面向中文口播和 vlog：从一段原始录像一路做到发布，包括字幕、按文字剪辑、重录、封面、标题、导出和发布。识别、剪辑、音频和渲染都在你自己的电脑上完成；只在需要判断的地方用大模型，每次付费调用前先显示估算的费用。
 
-- **全程离线、免费**：语音识别用 [FunASR](https://github.com/modelscope/FunASR) 的 Paraformer 中文模型，在本机 CPU 上运行，不需要独立显卡，视频不会上传到任何地方。
-- **按短视频习惯断句**：每行字数可调，默认去掉逗号句号，不拆开词语。
-- **所见即所得**：字体、字号、颜色、描边、底框、位置实时预览。
-- **粗剪**：按文字剪掉说错的句子、按时间剪掉任意一段、一键去停顿。所有剪辑都可以撤销、一键恢复，原视频不会被改动。
-- **导出**：SRT 字幕（可导入剪映 / PR / 达芬奇），或直接导出带字幕的 MP4。
+```mermaid
+flowchart LR
+    V["一段视频，或 vlog 的几段素材"] --> R["识别字幕<br/>FunASR，本机"]
+    R --> P["校对、翻译<br/>大模型"]
+    P --> C["按文字剪<br/>+ AI 剪辑建议"]
+    C --> A["重录一句、<br/>旁白"]
+    A --> S["样式、封面、<br/>标题"]
+    S --> E["导出<br/>FFmpeg"]
+    E --> U["发布<br/>B 站 · 小红书 · YouTube"]
+    F["一批素材"] --> Q["镜头理解<br/>视觉模型"]
+    Q --> D["编排分镜<br/>大模型 + 风格模板"]
+    D --> X["生成成片"]
+    X --> C
+```
+
+### 功能
+
+- **字幕**：一键离线识别，按短视频习惯断句，支持热词和纠错表；AI 校对错字、翻译成英文；中文、英文或中英双语字幕，导出 SRT 或烧录进 MP4。
+- **按文字剪辑**：在文稿里剪掉句子，在可放大、精确到帧的时间轴上剪任意一段，一键去停顿，像剪映一样分割和删除左右。AI 剪辑建议找出口头禅、重录、跑题的句子，或者只留精华。成片视图不用渲染就能直接播放剪好的效果。
+- **音频**：原地重录一句，自动对齐原片的音色、音量和环境声；或者加旁白；任意一段原声可以静音或压低。
+- **Vlog 精剪**：一次出门拍的多段素材，按拍摄时间排好，拼成一条。
+- **封面制作**：视频帧 + 文字 + 图片，16:9 和 4:3 各一套布局，文字模板，抠图（一键抠主体、点选框选，或者用文字描述）。
+- **标题和发布**：AI 为 B 站、YouTube（英文和中文）、小红书写标题、简介和标签。在你自己的浏览器里填好 B 站、小红书的投稿页，最后由你点发布；YouTube 通过官方接口上传。
+- **素材成片**：一批素材逐个镜头理解，按参考视频提炼出的风格模板，由大模型编排分镜，生成竖屏成片。
+- **全局撤销**：整个项目一条历史记录，在任何页面都能撤销。界面支持中文和英文。
+
+### 技术实现
+
+- **本地优先**：语音识别（FunASR Paraformer）、抠图（BiRefNet 用 ONNX Runtime，SAM 2.1 用 transformers）和所有 FFmpeg 处理都在 CPU 上运行，视频不离开电脑。大模型通过任意 OpenAI 兼容接口调用（默认是阿里云百炼的千问）。
+- **模型做判断，程序做计算**：模型的回复是 JSON，用 Pydantic 校验；有问题就带着问题让它重写；程序自己能算的（时间、时长、行号）直接在代码里修正，不再问模型。
+- **精确到帧**：剪辑点按整帧取整，取整方式和导出一致，所以时间轴、成片视图和导出的文件对得上。
+- **一张滤镜图**：导出时原声、重录、旁白、静音和压低在同一张 FFmpeg 滤镜图里混好；有英特尔核显时用 Quick Sync 硬件编码。
+- **自动化，但人做最后决定**：浏览器自动填写（Playwright）用的是你自己的 Edge 资料；每次点击都要经过检查，发布、提交按钮一律不点。YouTube 用 OAuth 2.0 + PKCE 授权，可续传上传，断线后从断点接着传。
+- **前端不用构建**：原生 JavaScript + FastAPI 的 JSON 接口；封面编辑器用 Canvas 按导出分辨率绘制，Web Audio 实时预览，各个页面共用一条基于快照的撤销历史。
+- **全程双语**：界面文字和后端提示都有中文、英文两份。
+
+| 层 | 技术 |
+|---|---|
+| 后端 | Python 3.11+、FastAPI、Uvicorn、后台任务线程 |
+| 前端 | HTML、CSS、原生 JavaScript、Canvas、Web Audio |
+| 视频和音频 | FFmpeg / ffprobe、PySceneDetect、OpenCV、Pillow、NumPy |
+| 语音 | FunASR Paraformer（本机 CPU） |
+| 图像 | BiRefNet lite（ONNX Runtime）、SAM 2.1 small（PyTorch CPU） |
+| 语言和视觉模型 | OpenAI 兼容接口（默认百炼千问）、Pydantic |
+| 发布 | Playwright + Edge / Chrome、YouTube Data API v3 |
 
 > 目前只支持 **Windows 10 / 11**。识别以普通话为主，夹杂少量英文也能识别。
 >
-> 界面支持中文和英文。第一次打开时跟随浏览器语言，之后可以在右上角 **⚙ 设置** 里随时切换。
+> 首页有三个入口：**字幕剪辑**（一条已经拍好的视频）、**Vlog 精剪**（一次出门拍的多段素材）、**素材成片**（一批素材按风格模板剪成短视频，[详细说明](#素材库素材成片)）。
 >
-> 首页的另一个入口 **素材成片** 把一批素材按风格模板自动剪成短视频：[素材库](#素材库素材成片) → 镜头理解 → 风格模板 → 编排成片 → 生成成片，最后在字幕剪辑里收尾。镜头理解、模板和编排要用付费的大模型 API（阿里云百炼），其他步骤都在本机完成。
+> 界面支持中文和英文。第一次打开时跟随浏览器语言，之后可以在右上角 **⚙ 设置** 里随时切换。
 
 ### 安装
 
@@ -588,12 +699,41 @@ YouTube 上传要用你自己在 Google Cloud 建的 OAuth 客户端（免费）
 ### 文件说明
 
 ```
-app.py                 网页后端入口（FastAPI），只负责组装
-studio/                后端各模块：项目存储、识别、剪辑导出、重录和旁白、素材库、镜头理解、风格模板、编排成片、生成成片、模型调用、FFmpeg 封装、后台任务、配置读取、网页接口
-subtitle.py            识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
-web/                   网页前端
-models/                抠图模型（单独下载，SOURCES.md 里有清单）
-启动字幕工作台.bat      双击启动
-requirements.txt       Python 依赖
-*.example.*            热词、纠错表、样式预设、大模型配置的模板
+app.py              网页后端入口（FastAPI）：组装各个接口，提供网页
+subtitle.py         识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
+studio/             后端
+  api_*.py          网页接口，每块功能一个文件
+  projects.py       项目存储（workspace/projects/<id>/）
+  jobs.py           后台任务和进度
+  media.py          FFmpeg / ffprobe 封装，选编码器
+  llm.py            调用大模型：OpenAI 兼容接口，Pydantic 校验 JSON，统计 token 和费用
+  asr.py            语音识别任务
+  cutting.py        剪辑和导出
+  audio.py          重录和旁白
+  proofread.py      AI 校对和翻译
+  review.py         AI 剪辑建议
+  vlog.py           Vlog 精剪
+  api_cover.py, fonts.py, cutout.py      封面制作、字体、抠图
+  publish.py, autopub.py, youtube.py     标题和简介、浏览器自动填写、YouTube 上传
+  library.py, understand.py, templates.py, director.py, render.py
+                    素材成片：镜头、镜头理解、风格模板、编排分镜、生成成片
+  config.py, i18n.py                     配置、中英文提示
+web/                网页前端（原生 JavaScript）：app.js 是核心；时间轴、音频、剪辑建议、校对、
+                    封面、标题、发布、撤销历史、多语言各一个文件
+models/             抠图模型（单独下载，SOURCES.md 里有清单）
+启动字幕工作台.bat   双击启动
+requirements.txt    Python 依赖
+*.example.*         热词、纠错表、样式预设、大模型配置的模板
 ```
+
+### 许可证
+
+Copyright (C) 2026 GavinYao2334。许可证没有授予的权利均保留。
+
+字幕工作台以 [GNU Affero 通用公共许可证 v3.0](LICENSE)（AGPL-3.0）发布。你可以使用、研究、修改和分享它。如果你分享修改后的版本，或者让别人通过网络使用修改后的版本（比如做成网站或在线服务），就必须以同样的许可证向他们提供完整的源代码。
+
+**商业授权**：想在闭源软件或服务里使用这些代码、不承担 AGPL-3.0 的义务，可以向作者另外取得商业授权，请通过 [GitHub](https://github.com/GavinYao2334) 联系我。
+
+**贡献代码**：提交 Pull Request 即表示你同意你的贡献既可以按 AGPL-3.0 发布，也可以包含在作者的商业授权中。
+
+**第三方部分**各自适用自己的许可证。B 站、小红书投稿页的填写步骤参考了 [social-auto-upload](https://github.com/dreammis/social-auto-upload) 和 [bilibili-upload-skill](https://github.com/grapeot/bilibili-upload-skill)（都是 MIT）。模型和其他软件不在本仓库里，适用各自的条款：语音识别模型（第一次使用时由 FunASR 从 ModelScope 下载）、抠图模型（[models/SOURCES.md](models/SOURCES.md)）、Python 依赖、FFmpeg，以及你自己放进来的字体。
