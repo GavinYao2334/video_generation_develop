@@ -48,6 +48,7 @@ body {
 .hist-row.cur { background: rgba(79, 140, 255, .16); box-shadow: inset 2px 0 0 var(--accent); }
 .hist-row.future { opacity: .45; }
 .hist-row.start { color: var(--dim); }
+.hist-tag.hist-ai { color: #fff; background: #7c5cc4; }   /* a step an AI agent made (agent.js) */
 .hist-tag { flex: none; font-size: 11px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); }
 .hist-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hist-time { flex: none; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }

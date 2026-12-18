@@ -32,6 +32,7 @@ from fastapi.staticfiles import StaticFiles
 
 import subtitle as core
 from studio import config
+from studio.api_agent import router as agent_router
 from studio.api_audio import router as audio_router
 from studio.api_autopub import router as autopub_router
 from studio.api_cover import router as cover_router
@@ -83,6 +84,7 @@ app.include_router(plans_router)
 app.include_router(render_router)
 app.include_router(review_router)
 app.include_router(proofread_router)
+app.include_router(agent_router)
 
 
 @app.get("/api/jobs/{jid}")

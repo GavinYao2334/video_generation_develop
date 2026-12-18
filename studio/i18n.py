@@ -19,6 +19,9 @@ MESSAGES = {
     "resplit.noWords": {"zh": "还没有识别结果", "en": "There's no recognition result yet"},
     "export.busy": {"zh": "这个视频正在导出", "en": "This video is already being exported"},
     "export.none": {"zh": "还没有导出", "en": "Nothing has been exported yet"},
+    "agent.noPage": {"zh": "字幕工作台的网页没有打开：请先在浏览器里打开它（启动字幕工作台.bat）",
+                     "en": "The Subtitle Studio page isn't open: open it in a browser first (启动字幕工作台.bat)"},
+    "agent.timeout": {"zh": "网页没有在规定时间内完成这一步", "en": "The page didn't finish this step in time"},
     # Background jobs
     "job.preparing": {"zh": "准备中…", "en": "Preparing…"},
     "job.failed": {"zh": "出错了", "en": "Something went wrong"},

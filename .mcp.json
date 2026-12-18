@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "subtitle-studio": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/mcp_server.py"],
+      "env": {}
+    }
+  }
+}

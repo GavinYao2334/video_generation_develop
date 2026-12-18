@@ -22,6 +22,7 @@
 - **Titles and publishing**: AI titles, descriptions and tags for Bilibili, YouTube (English and Chinese) and Xiaohongshu. It fills in the Bilibili and Xiaohongshu upload pages in your own browser and leaves the final click to you, and uploads to YouTube through the official API.
 - **Footage to video**: a batch of clips is understood shot by shot, matched to a style template learned from a reference video, planned by the model and rendered as a vertical video.
 - **Undo everywhere**: one history for the whole project, across all tabs. The interface is in English and Chinese.
+- **AI agents can edit it (MCP)**: an MCP server lets Claude Code and other AI agents import a video, read the transcript, look at frames and cut the video. Their edits happen live in the open page and Ctrl+Z takes them back ([details](#let-an-ai-agent-edit-mcp)).
 
 ### How it's built
 
@@ -32,6 +33,7 @@
 - **Automation with a person in the loop.** Browser filling (Playwright) runs in the user's own Edge profile, and every click passes a guard that refuses publish and submit buttons. YouTube uploads use OAuth 2.0 with PKCE, and resumable uploads that pick up after a dropped connection.
 - **No front-end build.** Plain JavaScript over a FastAPI JSON API: a canvas cover editor that draws at export resolution, Web Audio preview, and a snapshot-based undo history shared by every tab.
 - **Bilingual throughout.** Every interface string and backend message is kept in Chinese and English.
+- **An MCP server with no dependencies.** JSON-RPC 2.0 over stdio, written with the standard library. Reading goes straight to the API; edits are handed to the open page over a long-poll bridge and run through the same functions as its buttons, so the cut rules live in one place and every agent edit is visible and undoable.
 
 | Layer | Technology |
 |---|---|
@@ -42,6 +44,7 @@
 | Images | BiRefNet lite (ONNX Runtime), SAM 2.1 small (PyTorch, CPU) |
 | Language and vision models | OpenAI-compatible API (Qwen on Bailian by default), Pydantic |
 | Publishing | Playwright with Edge or Chrome, YouTube Data API v3 |
+| AI agents | Model Context Protocol (JSON-RPC 2.0 over stdio) |
 
 > Windows 10 / 11 only. Recognition targets Mandarin Chinese; occasional English words are fine.
 >
@@ -283,6 +286,18 @@ To process many videos without the web page:
 
 Common options: `--max-chars 12` (characters per line, default 14), `--style 黄字` (style name, see `styles.json`), `--crf 20` (burn quality, lower is sharper, default 18), `--force` (recognize again even if an `.srt` exists). Full list: `subtitle.py -h`.
 
+### Let an AI agent edit (MCP)
+
+[mcp_server.py](mcp_server.py) turns Subtitle Studio into an [MCP](https://modelcontextprotocol.io) server, so an AI agent such as Claude Code can edit for you in plain words: "import D:\videos\today.mp4, cut the first take I fumbled and the 'wait a second' at the end, keep the intro, then remove the pauses".
+
+- **What it can do**: import a video file from this computer, generate its subtitles, list projects, read the transcript as numbered lines with times, look at a frame, cut or restore lines, cut a time range, turn pause removal on or off, undo, move the player, export and follow the export.
+- **You stay in control**: edits run in the open page with the same functions as its buttons. You watch each one happen, it is saved as usual, and it shows in **History** with an **AI** tag. Ctrl+Z takes it back. Nothing is ever deleted: cuts are ranges skipped on export.
+- **Privacy**: the app still runs on this computer, but the agent's model sees what the tools return (transcript text, frames it asks for), so those go to the agent's provider.
+
+**With Claude Code**: the repository has a [.mcp.json](.mcp.json), so Claude Code started in this folder offers the `subtitle-studio` server. Approve it, check it under `/mcp`, start the app and open it in the browser, then ask.
+
+**Other MCP clients**: run `python mcp_server.py` as a stdio server from this folder. It uses only the Python standard library. Set `SUBTITLE_STUDIO_URL` if the app isn't at http://127.0.0.1:8765.
+
 ### Where your data lives
 
 - Imported video copies, subtitles and exports are in `workspace\projects\`. Deleting a project on the home page deletes its folder; your original video is untouched. Cover pictures and cutouts are in the project's `cover` folder.
@@ -320,6 +335,7 @@ Click the icon at the left of the address bar, allow the microphone for this pag
 ```
 app.py              FastAPI entry point: mounts the routers and serves the page
 subtitle.py         Recognition, line breaking, SRT/ASS, burn-in (also a command-line tool)
+mcp_server.py       MCP server for AI agents (standard library only); .mcp.json registers it with Claude Code
 studio/             Backend
   api_*.py          HTTP routes, one file per area
   projects.py       Project storage (workspace/projects/<id>/)
@@ -336,9 +352,10 @@ studio/             Backend
   publish.py, autopub.py, youtube.py     Titles and descriptions, browser filling, YouTube upload
   library.py, understand.py, templates.py, director.py, render.py
                     Footage to video: shots, shot understanding, style templates, edit plans, rendering
+  api_agent.py      Hands AI agents' edits to the open page (web/agent.js)
   config.py, i18n.py                     Settings, messages in two languages
 web/                Front end (plain JavaScript): app.js is the core; timeline, audio, review, proofread,
-                    cover, publish, autopub, history and i18n each have their own file
+                    cover, publish, autopub, history, agent and i18n each have their own file
 models/             Cutout models (downloaded separately; SOURCES.md lists them)
 启动字幕工作台.bat   Double-click to start
 requirements.txt    Python dependencies
@@ -377,6 +394,7 @@ Subtitle Studio is free software under the [GNU Affero General Public License v3
 - **标题和发布**：AI 为 B 站、YouTube（英文和中文）、小红书写标题、简介和标签。在你自己的浏览器里填好 B 站、小红书的投稿页，最后由你点发布；YouTube 通过官方接口上传。
 - **素材成片**：一批素材逐个镜头理解，按参考视频提炼出的风格模板，由大模型编排分镜，生成竖屏成片。
 - **全局撤销**：整个项目一条历史记录，在任何页面都能撤销。界面支持中文和英文。
+- **AI 能直接剪（MCP）**：内置 MCP 服务器，Claude Code 等 AI agent 能导入视频、读字幕、看画面、剪视频；它的每一步都在打开的网页上实时显示，按 Ctrl+Z 就能撤回（[详细说明](#让-ai-来剪mcp)）。
 
 ### 技术实现
 
@@ -387,6 +405,7 @@ Subtitle Studio is free software under the [GNU Affero General Public License v3
 - **自动化，但人做最后决定**：浏览器自动填写（Playwright）用的是你自己的 Edge 资料；每次点击都要经过检查，发布、提交按钮一律不点。YouTube 用 OAuth 2.0 + PKCE 授权，可续传上传，断线后从断点接着传。
 - **前端不用构建**：原生 JavaScript + FastAPI 的 JSON 接口；封面编辑器用 Canvas 按导出分辨率绘制，Web Audio 实时预览，各个页面共用一条基于快照的撤销历史。
 - **全程双语**：界面文字和后端提示都有中文、英文两份。
+- **零依赖的 MCP 服务器**：标准库手写 JSON-RPC 2.0（stdio）。读取直接走后端接口；编辑通过长轮询交给打开的网页，和按钮走同一套函数，剪辑规则只有一份，AI 的每一步都看得见、能撤销。
 
 | 层 | 技术 |
 |---|---|
@@ -397,6 +416,7 @@ Subtitle Studio is free software under the [GNU Affero General Public License v3
 | 图像 | BiRefNet lite（ONNX Runtime）、SAM 2.1 small（PyTorch CPU） |
 | 语言和视觉模型 | OpenAI 兼容接口（默认百炼千问）、Pydantic |
 | 发布 | Playwright + Edge / Chrome、YouTube Data API v3 |
+| AI agent | Model Context Protocol（stdio 上的 JSON-RPC 2.0） |
 
 > 目前只支持 **Windows 10 / 11**。识别以普通话为主，夹杂少量英文也能识别。
 >
@@ -638,6 +658,18 @@ YouTube 上传要用你自己在 Google Cloud 建的 OAuth 客户端（免费）
 
 常用参数：`--max-chars 12`（每行字数，默认 14）、`--style 黄字`（样式名，见 `styles.json`）、`--crf 20`（烧录画质，越小越清晰，默认 18）、`--force`（已有 `.srt` 也重新识别）。完整列表见 `subtitle.py -h`。
 
+### 让 AI 来剪（MCP）
+
+[mcp_server.py](mcp_server.py) 把字幕工作台变成一个 [MCP](https://modelcontextprotocol.io) 服务器，Claude Code 这类 AI agent 就能听你的话直接剪：“把 D:\素材\今天.mp4 导进来，第一次没说好的部分和最后的‘等一下’剪掉，开头留着，再去掉停顿”。
+
+- **能做什么**：导入电脑上的视频文件、识别字幕、列出项目、读带行号和时间的字幕、看某一帧、剪掉或恢复句子、剪掉一段时间、开关去停顿、撤销、移动播放位置、导出并查看导出进度。
+- **主动权在你手里**：编辑在打开的网页上执行，和按钮走同一套函数。每一步你都看得到，照常保存，在 **历史记录** 里带 **AI** 标记，按 Ctrl+Z 就撤回。什么都不会真的删掉：剪掉只是导出时跳过这些时间段。
+- **隐私**：软件仍然在本机运行，但 AI 的模型会看到工具返回的内容（字幕文字、它要看的画面），这些会发给 AI 的服务商。
+
+**用 Claude Code**：仓库里有 [.mcp.json](.mcp.json)，在这个文件夹里启动 Claude Code 就会提示启用 `subtitle-studio`。同意后用 `/mcp` 确认已连上，再启动字幕工作台、在浏览器里打开，然后直接提要求。
+
+**其他 MCP 客户端**：在这个文件夹里把 `python mcp_server.py` 当作 stdio 服务器运行。它只用 Python 标准库。字幕工作台不在 http://127.0.0.1:8765 时，设置环境变量 `SUBTITLE_STUDIO_URL`。
+
 ### 数据保存在哪
 
 - 导入的视频副本、字幕、导出文件都在 `workspace\projects\`。在首页删除项目会删掉对应的文件夹，你的原视频不受影响。封面用的图片和抠出来的图在项目的 `cover` 文件夹里。
@@ -675,6 +707,7 @@ YouTube 上传要用你自己在 Google Cloud 建的 OAuth 客户端（免费）
 ```
 app.py              网页后端入口（FastAPI）：组装各个接口，提供网页
 subtitle.py         识别、断句、生成 SRT/ASS、烧录（也可以单独当命令行用）
+mcp_server.py       给 AI agent 用的 MCP 服务器（只用标准库）；.mcp.json 把它注册给 Claude Code
 studio/             后端
   api_*.py          网页接口，每块功能一个文件
   projects.py       项目存储（workspace/projects/<id>/）
@@ -691,9 +724,10 @@ studio/             后端
   publish.py, autopub.py, youtube.py     标题和简介、浏览器自动填写、YouTube 上传
   library.py, understand.py, templates.py, director.py, render.py
                     素材成片：镜头、镜头理解、风格模板、编排分镜、生成成片
+  api_agent.py      把 AI agent 的编辑交给打开的网页执行（web/agent.js）
   config.py, i18n.py                     配置、中英文提示
 web/                网页前端（原生 JavaScript）：app.js 是核心；时间轴、音频、剪辑建议、校对、
-                    封面、标题、发布、撤销历史、多语言各一个文件
+                    封面、标题、发布、撤销历史、AI 编辑、多语言各一个文件
 models/             抠图模型（单独下载，SOURCES.md 里有清单）
 启动字幕工作台.bat   双击启动
 requirements.txt    Python 依赖

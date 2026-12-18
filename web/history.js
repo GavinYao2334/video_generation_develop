@@ -79,7 +79,8 @@ function histShort(s, n = 12) {
   s = String(s || "").replace(/\s+/g, " ").trim();
   return [...s].length > n ? [...s].slice(0, n).join("") + "…" : s;
 }
-function histText(e) { return `${tr(HIST_TAG[e.tag])} · ${tr(e.label, e.args || {})}`; }
+// e.ai: a step an AI agent made (agent.js)
+function histText(e) { return `${e.ai ? tr("agent.tag") + " · " : ""}${tr(HIST_TAG[e.tag])} · ${tr(e.label, e.args || {})}`; }
 
 // ---------------------------------------------------------------------------
 // Top bar: undo, redo and the History list
@@ -94,6 +95,7 @@ function histRender() {
   const time = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const row = (e, pos, future) =>
     `<div class="hist-row${future ? " future" : ""}${pos === n ? " cur" : ""}" data-n="${pos}">` +
+    (e.ai ? `<span class="hist-tag hist-ai">${esc(tr("agent.tag"))}</span>` : "") +
     `<span class="hist-tag">${esc(tr(HIST_TAG[e.tag]))}</span><span class="hist-what">${esc(tr(e.label, e.args || {}))}</span>` +
     `<span class="hist-time">${time(e.t)}</span></div>`;
   const rows = [];

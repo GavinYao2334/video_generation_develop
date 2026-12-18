@@ -260,11 +260,13 @@ async def api_frame(pid: str, request: Request):
     cues = [core.Cue(0, 30, str(c["text"]), str(c.get("en") or "")) for c in body.get("cues", p["cues"])
             if float(c["start"]) <= t < float(c["end"])]
     d = pdir(pid)
+    # "small": at most 768 px on the long side (the MCP server's get_frame: enough for a model to look at)
+    small = ",scale='if(gt(iw,ih),min(768,iw),-2)':'if(gt(iw,ih),-2,min(768,ih))'" if body.get("small") else ""
     with tempfile.TemporaryDirectory() as td:
         ass = Path(td) / "f.ass"
         core.write_ass(cues, ass, (p["meta"]["w"], p["meta"]["h"]), style)
         r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str((d / p["source"]).resolve()),
-                            "-frames:v", "1", "-vf", "setpts=PTS-STARTPTS,ass=f.ass", "-q:v", "3",
+                            "-frames:v", "1", "-vf", "setpts=PTS-STARTPTS,ass=f.ass" + small, "-q:v", "3",
                             "-f", "image2pipe", "-c:v", "mjpeg", "-"], cwd=td, capture_output=True)
     if r.returncode != 0 or not r.stdout:
         raise HTTPException(500, r.stderr.decode("utf-8", "replace")[-500:])
