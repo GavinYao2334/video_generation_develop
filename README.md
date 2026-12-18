@@ -10,20 +10,7 @@
 
 **Subtitle Studio** is a local, browser-based post-production tool for Chinese talking-head videos and vlogs. It takes a raw recording all the way to a published video: subtitles, editing by text, re-recorded lines, a cover, titles, export and publishing. Recognition, editing, audio and rendering run on your own computer. Large models are used only where judgment helps, and every paid call shows an estimate first.
 
-```mermaid
-flowchart LR
-    V["Video, or vlog clips"] --> R["Recognize<br/>FunASR, on this PC"]
-    R --> P["Proofread, translate<br/>LLM"]
-    P --> C["Cut by text<br/>+ AI edit suggestions"]
-    C --> A["Re-record lines,<br/>voice-over"]
-    A --> S["Style, cover,<br/>titles"]
-    S --> E["Export<br/>FFmpeg"]
-    E --> U["Publish<br/>Bilibili · Xiaohongshu · YouTube"]
-    F["Footage batch"] --> Q["Shot understanding<br/>vision model"]
-    Q --> D["Edit plan<br/>LLM + style template"]
-    D --> X["Render"]
-    X --> C
-```
+![Pipeline: a video (or vlog clips) is recognized on this PC, proofread and translated by a model, cut by text, re-recorded, given a style, cover and titles, exported with FFmpeg and published to Bilibili, Xiaohongshu and YouTube. A footage batch goes through shot understanding, an edit plan and rendering into the same cut-by-text step.](docs/pipeline-en.svg)
 
 ### Features
 
@@ -378,20 +365,7 @@ Subtitle Studio is free software under the [GNU Affero General Public License v3
 
 **字幕工作台** 是一个在浏览器里用的本地视频后期工具，面向中文口播和 vlog：从一段原始录像一路做到发布，包括字幕、按文字剪辑、重录、封面、标题、导出和发布。识别、剪辑、音频和渲染都在你自己的电脑上完成；只在需要判断的地方用大模型，每次付费调用前先显示估算的费用。
 
-```mermaid
-flowchart LR
-    V["一段视频，或 vlog 的几段素材"] --> R["识别字幕<br/>FunASR，本机"]
-    R --> P["校对、翻译<br/>大模型"]
-    P --> C["按文字剪<br/>+ AI 剪辑建议"]
-    C --> A["重录一句、<br/>旁白"]
-    A --> S["样式、封面、<br/>标题"]
-    S --> E["导出<br/>FFmpeg"]
-    E --> U["发布<br/>B 站 · 小红书 · YouTube"]
-    F["一批素材"] --> Q["镜头理解<br/>视觉模型"]
-    Q --> D["编排分镜<br/>大模型 + 风格模板"]
-    D --> X["生成成片"]
-    X --> C
-```
+![流程：一段视频或 vlog 素材在本机识别字幕，经大模型校对、翻译，按文字剪辑，重录和旁白，做样式、封面和标题，用 FFmpeg 导出，发布到 B 站、小红书和 YouTube。一批素材经过镜头理解、编排分镜、生成成片，也进入按文字剪辑这一步。](docs/pipeline-zh.svg)
 
 ### 功能
 

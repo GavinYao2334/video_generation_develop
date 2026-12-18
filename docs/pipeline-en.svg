@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1066" height="410" viewBox="0 0 1066 410" role="img" aria-labelledby="t">
+<title id="t">Subtitle Studio pipeline</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker></defs>
+<rect x="0.5" y="0.5" width="1065" height="409" rx="12" fill="#f6f8fa" stroke="#d0d7de"/>
+<g font-family="'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
+<text x="24" y="41" font-size="13" font-weight="600" fill="#59636e">Footage to video</text>
+<text x="24" y="173" font-size="13" font-weight="600" fill="#59636e">Subtitle editing · Vlog</text>
+<line x1="244" y1="83.0" x2="287" y2="83.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="510" y1="83.0" x2="553" y2="83.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="776" y1="83.0" x2="819" y2="83.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="932.0" y1="116" x2="932.0" y2="179" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="244" y1="215.0" x2="287" y2="215.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="510" y1="215.0" x2="553" y2="215.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="776" y1="215.0" x2="819" y2="215.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="932.0" y1="248" x2="932.0" y2="285" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="822" y1="321.0" x2="779" y2="321.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="556" y1="321.0" x2="513" y2="321.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<line x1="290" y1="321.0" x2="247" y2="321.0" stroke="#8c959f" stroke-width="2" marker-end="url(#a)"/>
+<rect x="24" y="50" width="220" height="66" rx="10" fill="#ffffff" stroke="#9aa1ab" stroke-width="1.6"/>
+<text x="134.0" y="78" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Footage batch</text>
+<text x="134.0" y="99" text-anchor="middle" font-size="12" fill="#59636e">videos and photos</text>
+<rect x="290" y="50" width="220" height="66" rx="10" fill="#f0ebfb" stroke="#7c5cc4" stroke-width="1.6"/>
+<text x="400.0" y="78" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Shot understanding</text>
+<text x="400.0" y="99" text-anchor="middle" font-size="12" fill="#59636e">vision model</text>
+<rect x="556" y="50" width="220" height="66" rx="10" fill="#f0ebfb" stroke="#7c5cc4" stroke-width="1.6"/>
+<text x="666.0" y="78" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Edit plan</text>
+<text x="666.0" y="99" text-anchor="middle" font-size="12" fill="#59636e">LLM + style template</text>
+<rect x="822" y="50" width="220" height="66" rx="10" fill="#e7f5ee" stroke="#2f9e6a" stroke-width="1.6"/>
+<text x="932.0" y="78" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Render</text>
+<text x="932.0" y="99" text-anchor="middle" font-size="12" fill="#59636e">vertical video</text>
+<rect x="24" y="182" width="220" height="66" rx="10" fill="#ffffff" stroke="#9aa1ab" stroke-width="1.6"/>
+<text x="134.0" y="210" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Video or vlog clips</text>
+<text x="134.0" y="231" text-anchor="middle" font-size="12" fill="#59636e">one take, or one outing</text>
+<rect x="290" y="182" width="220" height="66" rx="10" fill="#e7f5ee" stroke="#2f9e6a" stroke-width="1.6"/>
+<text x="400.0" y="210" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Recognize</text>
+<text x="400.0" y="231" text-anchor="middle" font-size="12" fill="#59636e">FunASR, on this PC</text>
+<rect x="556" y="182" width="220" height="66" rx="10" fill="#f0ebfb" stroke="#7c5cc4" stroke-width="1.6"/>
+<text x="666.0" y="210" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Proofread, translate</text>
+<text x="666.0" y="231" text-anchor="middle" font-size="12" fill="#59636e">LLM</text>
+<rect x="822" y="182" width="220" height="66" rx="10" fill="#e7f5ee" stroke="#2f9e6a" stroke-width="1.6"/>
+<text x="932.0" y="210" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Cut by text</text>
+<text x="932.0" y="231" text-anchor="middle" font-size="12" fill="#59636e">+ AI edit suggestions</text>
+<rect x="24" y="288" width="220" height="66" rx="10" fill="#ffffff" stroke="#9aa1ab" stroke-width="1.6"/>
+<text x="134.0" y="316" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Publish</text>
+<text x="134.0" y="337" text-anchor="middle" font-size="12" fill="#59636e">Bilibili · Xiaohongshu · YouTube</text>
+<rect x="290" y="288" width="220" height="66" rx="10" fill="#e7f5ee" stroke="#2f9e6a" stroke-width="1.6"/>
+<text x="400.0" y="316" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Export</text>
+<text x="400.0" y="337" text-anchor="middle" font-size="12" fill="#59636e">FFmpeg, one filter graph</text>
+<rect x="556" y="288" width="220" height="66" rx="10" fill="#e7f5ee" stroke="#2f9e6a" stroke-width="1.6"/>
+<text x="666.0" y="316" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Style, cover, titles</text>
+<text x="666.0" y="337" text-anchor="middle" font-size="12" fill="#59636e">cutout, AI titles</text>
+<rect x="822" y="288" width="220" height="66" rx="10" fill="#e7f5ee" stroke="#2f9e6a" stroke-width="1.6"/>
+<text x="932.0" y="316" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Re-record, voice-over</text>
+<text x="932.0" y="337" text-anchor="middle" font-size="12" fill="#59636e">matched to the original sound</text>
+<rect x="24" y="373" width="14" height="14" rx="3" fill="#e7f5ee" stroke="#2f9e6a" stroke-width="1.6"/>
+<text x="45" y="384" font-size="12.5" fill="#59636e">Runs on this computer</text>
+<rect x="222.20000000000002" y="373" width="14" height="14" rx="3" fill="#f0ebfb" stroke="#7c5cc4" stroke-width="1.6"/>
+<text x="243.20000000000002" y="384" font-size="12.5" fill="#59636e">Large model (paid API)</text>
+<rect x="427.6" y="373" width="14" height="14" rx="3" fill="#ffffff" stroke="#9aa1ab" stroke-width="1.6"/>
+<text x="448.6" y="384" font-size="12.5" fill="#59636e">Input / platforms</text>
+</g></svg>
